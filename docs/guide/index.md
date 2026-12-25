@@ -37,7 +37,7 @@ class UploadController
 {
     public function image()
     {
-        return Uploader::upload('image', 'public', [
+        return Uploader::upload('image', 'initearth', [
             'fileSize' => 5 * 1024 * 1024,
             'fileExt'  => 'jpg,jpeg,png,webp',
         ], [
@@ -61,7 +61,7 @@ class UploadController
     "origin_name": "avatar.png",
     "size": 20480,
     "mime": "image/png",
-    "disk": "public"
+    "disk": "initearth"
   },
   "error": {}
 }

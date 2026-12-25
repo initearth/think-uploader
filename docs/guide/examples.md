@@ -13,7 +13,7 @@ class UploadController
 {
     public function image()
     {
-        return Uploader::upload('image', 'public', [
+        return Uploader::upload('image', 'initearth', [
             'fileSize' => 5 * 1024 * 1024,
             'fileExt'  => 'jpg,jpeg,png,webp',
             'fileMime' => 'image/jpeg,image/png,image/webp',
@@ -24,12 +24,12 @@ class UploadController
 
     public function images()
     {
-        return Uploader::uploadMany('images', 'public', 'fileSize:5242880|fileExt:jpg,png');
+        return Uploader::uploadMany('images', 'initearth', 'fileSize:5242880|fileExt:jpg,png');
     }
 
     public function remove()
     {
-        return Uploader::delete(request()->param('path'), 'public');
+        return Uploader::delete(request()->param('path'), 'initearth');
     }
 }
 ```
@@ -39,7 +39,7 @@ class UploadController
 使用 ThinkPHP 原生 `image` 规则（详见官方文档）：
 
 ```php
-return Uploader::upload('avatar', 'public', [
+return Uploader::upload('avatar', 'initearth', [
     'fileSize' => 2 * 1024 * 1024,
     'image'    => '200,200,jpg,png',
 ]);
@@ -50,12 +50,12 @@ return Uploader::upload('avatar', 'public', [
 `name_rule` 透传给官方 `Filesystem::putFile()`，支持 hash 算法名或闭包（闭包只需返回不含扩展名的文件名部分）：
 
 ```php
-return Uploader::upload('file', 'public', ['fileExt' => 'pdf'], [
+return Uploader::upload('file', 'initearth', ['fileExt' => 'pdf'], [
     'directory' => 'docs',
     'name_rule' => 'sha256',
 ]);
 
-return Uploader::upload('file', 'public', [], [
+return Uploader::upload('file', 'initearth', [], [
     'name_rule' => static fn (): string => date('Ymd') . '/' . bin2hex(random_bytes(8)),
 ]);
 ```
@@ -65,7 +65,7 @@ return Uploader::upload('file', 'public', [], [
 ```php
 use think\facade\Filesystem;
 
-$disk = Filesystem::disk('public');
+$disk = Filesystem::disk('initearth');
 $path = $disk->putFile('photos', request()->file('image'));
 $url  = $disk->url($path);
 

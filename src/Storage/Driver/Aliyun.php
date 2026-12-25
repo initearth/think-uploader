@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Initearth\ThinkUploader\filesystem\driver;
+namespace Initearth\ThinkUploader\Storage\Driver;
 
-use Initearth\ThinkUploader\filesystem\Driver;
+use Initearth\ThinkUploader\Storage\Adapter;
 use League\Flysystem\FilesystemAdapter;
 use Overtrue\Flysystem\Oss\OssAdapter;
 
 /** 阿里云 OSS 驱动（依赖 overtrue/flysystem-oss） */
-class Aliyun extends Driver
+class Aliyun extends Adapter
 {
     public const string DRIVER = 'aliyun';
 

@@ -28,6 +28,10 @@ Uploader::upload(
 | `write` | 透传给 `putFile()` 的写入选项数组 |
 | `validate` | 单次上传的校验规则，优先于 `$rules` |
 
+`$options` 由 `Initearth\ThinkUploader\Value\UploadOptions` 值对象解析，包含未知键或无效的 `name_rule` 会返回 400 错误（`error.options`）。多文件写入中途失败时会自动删除已写入文件并回滚。
+
+`Uploader` 构造函数支持注入 `Psr\Log\LoggerInterface`（容器默认绑定 `think\Log`）：上传、删除、URL 生成及回滚失败时记录日志，未知异常的原始消息不会返回给客户端。
+
 ### 响应数据
 
 - 单文件：`data` 包含 `path`、`url`、`name`、`origin_name`、`size`、`mime`、`disk`；
@@ -46,7 +50,9 @@ Uploader::upload(
 | `responseMessage(): ?string` | 对外展示的消息 |
 | `errors(): mixed` | 错误明细 |
 
-静态构造器：`writeFailed(?Throwable $previous = null)`、`diskNotFound(string $disk)`、`missingDriverPackage(string $driver, string $package)`。
+静态构造器：`writeFailed(?Throwable $previous = null)`、`diskNotFound(string $disk)`、`missingDriverPackage(string $driver, string $package)`、`invalidOptions(array $keys)`、`invalidFiles(string $field)`。
+
+4xx 异常映射为 `error` 响应，5xx 异常映射为 `fail` 响应，与 `initearth/think-response` 异常处理器保持一致。
 
 ## 底层服务类 `Initearth\ThinkUploader\Uploader`
 

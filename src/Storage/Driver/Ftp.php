@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Initearth\ThinkUploader\filesystem\driver;
+namespace Initearth\ThinkUploader\Storage\Driver;
 
-use Initearth\ThinkUploader\filesystem\Driver;
+use Initearth\ThinkUploader\Storage\Adapter;
 use League\Flysystem\FilesystemAdapter;
 use League\Flysystem\Ftp\FtpAdapter;
 use League\Flysystem\Ftp\FtpConnectionOptions;
 
 /** FTP 驱动（依赖 league/flysystem-ftp 与 ext-ftp） */
-class Ftp extends Driver
+class Ftp extends Adapter
 {
     public const string DRIVER = 'ftp';
 

@@ -7,12 +7,15 @@ namespace Initearth\ThinkUploader;
 use Initearth\ThinkResponse\facade\Response;
 use Initearth\ThinkResponse\http\JsonResponse;
 use Initearth\ThinkUploader\exception\UploadException;
+use Initearth\ThinkUploader\Value\UploadOptions;
 use InvalidArgumentException;
+use Psr\Log\LoggerInterface;
 use think\Config;
 use think\exception\ValidateException;
 use think\facade\Filesystem;
 use think\File;
 use think\file\UploadedFile;
+use think\filesystem\Driver as FilesystemDriver;
 use think\Request;
 use Throwable;
 
@@ -23,7 +26,8 @@ final class Uploader
 {
     public function __construct(
         private readonly Config $config,
-        private readonly Request $request
+        private readonly Request $request,
+        private readonly ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -39,30 +43,7 @@ final class Uploader
         array|string $rules = [],
         array $options = []
     ): JsonResponse {
-        $files = $this->request->file($field);
-        if (!$this->hasFiles($files)) {
-            return Response::error([$field => '请选择上传文件'], $this->message('error_message'), 400);
-        }
-
-        $rule = $options['validate'] ?? $rules;
-        $error = $this->validate($files, $field, $rule);
-        if ($error !== null) {
-            return Response::error([$field => $error], $this->message('error_message'), 400);
-        }
-
-        try {
-            $data = is_array($files)
-                ? $this->storeMany($files, $disk, $options)
-                : $this->storeOne($files, $disk, $options);
-
-            return Response::success($data, $this->message('success_message'));
-        } catch (UploadException $e) {
-            return Response::fail($e->errors(), $e->responseMessage() ?? $this->message('fail_message'), $e->responseCode());
-        } catch (InvalidArgumentException $e) {
-            return Response::error(['disk' => $e->getMessage()], '存储配置错误', 400);
-        } catch (Throwable $e) {
-            return Response::fail(['error' => $e->getMessage()], $this->message('fail_message'), 500);
-        }
+        return $this->handleUpload($this->request->file($field), $field, $disk, $rules, $options, false);
     }
 
     /**
@@ -77,12 +58,7 @@ final class Uploader
         array|string $rules = [],
         array $options = []
     ): JsonResponse {
-        $files = $this->request->file($field);
-        if (!is_array($files) || $files === []) {
-            return Response::error([$field => '请选择多个上传文件'], $this->message('error_message'), 400);
-        }
-
-        return $this->upload($field, $disk, $rules, $options);
+        return $this->handleUpload($this->request->file($field), $field, $disk, $rules, $options, true);
     }
 
     /**
@@ -93,51 +69,119 @@ final class Uploader
     public function delete(string|array $paths, ?string $disk = null): JsonResponse
     {
         try {
-            $filesystem = Filesystem::disk($disk);
-        } catch (InvalidArgumentException $e) {
-            return Response::error(['disk' => $e->getMessage()], '存储配置错误', 400);
+            $resolvedDisk = $disk ?? $this->defaultDisk();
+            $filesystem = $this->resolveDisk($resolvedDisk);
+            $deleted = [];
+            $failed = [];
+
+            foreach ((array) $paths as $path) {
+                try {
+                    if (!$filesystem->fileExists($path)) {
+                        $failed[$path] = '文件不存在';
+
+                        continue;
+                    }
+
+                    $filesystem->delete($path);
+                    $deleted[] = $path;
+                } catch (Throwable $e) {
+                    $this->logFailure('文件删除失败', $e, ['path' => $path, 'disk' => $resolvedDisk]);
+                    $failed[$path] = '删除失败';
+                }
+            }
+
+            if ($failed !== []) {
+                return Response::error(['failed' => $failed], '文件删除失败', 400);
+            }
+
+            return Response::success(['deleted' => $deleted], '删除成功');
+        } catch (UploadException $e) {
+            return $this->renderException($e, '文件删除失败');
+        }
+    }
+
+    /**
+     * @param array<string, mixed>|string $rules
+     * @param array<string, mixed>        $options
+     */
+    private function handleUpload(
+        mixed $files,
+        string $field,
+        ?string $disk,
+        array|string $rules,
+        array $options,
+        bool $requireMultiple
+    ): JsonResponse {
+        try {
+            $opts = UploadOptions::fromArray($options);
+
+            if ($requireMultiple && (!is_array($files) || $files === [])) {
+                return Response::error([$field => '请选择多个上传文件'], $this->message('error_message'), 400);
+            }
+
+            $normalized = $this->normalizeFiles($files);
+            if ($normalized === []) {
+                return Response::error(
+                    [$field => $requireMultiple ? '请选择多个上传文件' : '请选择上传文件'],
+                    $this->message('error_message'),
+                    400
+                );
+            }
+
+            if (is_array($files) && count($normalized) !== count($files)) {
+                throw UploadException::invalidFiles($field);
+            }
+
+            $error = $this->validate(
+                is_array($files) || count($normalized) > 1 ? $normalized : $normalized[0],
+                $field,
+                $opts->validate ?? $rules
+            );
+            if ($error !== null) {
+                return Response::error([$field => $error], $this->message('error_message'), 400);
+            }
+
+            $resolvedDisk = $disk ?? $this->defaultDisk();
+            $filesystem = $this->resolveDisk($resolvedDisk);
+            $data = is_array($files)
+                ? $this->storeMany($normalized, $filesystem, $resolvedDisk, $opts)
+                : $this->storeOne($normalized[0], $filesystem, $resolvedDisk, $opts);
+
+            return Response::success($data, $this->message('success_message'));
+        } catch (UploadException $e) {
+            return $this->renderException($e, $this->message('fail_message'));
+        } catch (Throwable $e) {
+            $this->logFailure('文件上传失败', $e, ['field' => $field]);
+
+            return Response::fail(null, $this->message('fail_message'), 500);
+        }
+    }
+
+    /** @return list<File> */
+    private function normalizeFiles(mixed $files): array
+    {
+        if ($files instanceof File) {
+            return [$files];
         }
 
-        $deleted = [];
-        $failed = [];
+        if (!is_array($files)) {
+            return [];
+        }
 
-        foreach ((array) $paths as $path) {
-            try {
-                if (!$filesystem->fileExists($path)) {
-                    $failed[$path] = '文件不存在';
-
-                    continue;
-                }
-
-                $filesystem->delete($path);
-                $deleted[] = $path;
-            } catch (Throwable $e) {
-                $failed[$path] = $e->getMessage();
+        $result = [];
+        foreach ($files as $file) {
+            if ($file instanceof File) {
+                $result[] = $file;
             }
         }
 
-        if ($failed !== []) {
-            return Response::error(['failed' => $failed], '文件删除失败', 400);
-        }
-
-        return Response::success(['deleted' => $deleted], '删除成功');
+        return $result;
     }
 
-    /** @param mixed $files */
-    private function hasFiles(mixed $files): bool
-    {
-        if ($files instanceof File) {
-            return true;
-        }
-
-        return is_array($files) && $files !== [] && array_reduce(
-            $files,
-            static fn (bool $carry, mixed $item): bool => $carry || $item instanceof File,
-            false
-        );
-    }
-
-    /** @param array<string, mixed>|string $rule */
+    /**
+     * @param list<File>|File      $files
+     * @param array<string, mixed>|string $rule
+     */
     private function validate(File|array $files, string $field, array|string $rule): ?string
     {
         if ($rule === [] || $rule === '') {
@@ -157,22 +201,21 @@ final class Uploader
         return null;
     }
 
-    /**
-     * @param array<string, mixed> $options
-     * @return array<string, mixed>
-     */
-    private function storeOne(File $file, ?string $disk, array $options): array
-    {
-        $filesystem = Filesystem::disk($disk);
-        $directory = trim(str_replace('\\', '/', (string) ($options['directory'] ?? '')), '/');
+    /** @return array<string, mixed> */
+    private function storeOne(
+        File $file,
+        FilesystemDriver $filesystem,
+        string $disk,
+        UploadOptions $options
+    ): array {
         $path = $filesystem->putFile(
-            $directory,
+            $options->directory,
             $file,
-            $options['name_rule'] ?? null,
-            (array) ($options['write'] ?? [])
+            $options->nameRule,
+            $options->write
         );
 
-        if ($path === false) {
+        if (!is_string($path) || $path === '') {
             throw UploadException::writeFailed();
         }
 
@@ -180,26 +223,37 @@ final class Uploader
     }
 
     /**
-     * @param array<int, File>     $files
-     * @param array<string, mixed> $options
+     * @param list<File> $files
      * @return array<string, mixed>
      */
-    private function storeMany(array $files, ?string $disk, array $options): array
+    private function storeMany(array $files, FilesystemDriver $filesystem, string $disk, UploadOptions $options): array
     {
         $items = [];
-        foreach ($files as $file) {
-            if (!$file instanceof File) {
-                continue;
+        $paths = [];
+
+        try {
+            foreach ($files as $file) {
+                $item = $this->storeOne($file, $filesystem, $disk, $options);
+                $items[] = $item;
+                $paths[] = $item['path'];
+            }
+        } catch (Throwable $e) {
+            foreach ($paths as $path) {
+                try {
+                    $filesystem->delete($path);
+                } catch (Throwable $cleanupError) {
+                    $this->logFailure('回滚已上传文件失败', $cleanupError, ['path' => $path, 'disk' => $disk]);
+                }
             }
 
-            $items[] = $this->storeOne($file, $disk, $options);
+            throw $e;
         }
 
         return ['files' => $items, 'count' => count($items)];
     }
 
     /** @return array<string, mixed> */
-    private function payload(object $filesystem, string $path, File $file, ?string $disk): array
+    private function payload(FilesystemDriver $filesystem, string $path, File $file, string $disk): array
     {
         $responseConfig = (array) $this->config->get('uploader.response', []);
         $data = ['path' => $path];
@@ -207,7 +261,8 @@ final class Uploader
         if (($responseConfig['include_url'] ?? true) !== false) {
             try {
                 $data['url'] = $filesystem->url($path);
-            } catch (Throwable) {
+            } catch (Throwable $e) {
+                $this->logFailure('生成文件 URL 失败', $e, ['path' => $path, 'disk' => $disk]);
                 $data['url'] = null;
             }
         }
@@ -218,22 +273,56 @@ final class Uploader
         }
 
         if (($responseConfig['include_meta'] ?? true) !== false) {
-            try {
-                $data['size'] = $filesystem->fileSize($path);
-            } catch (Throwable) {
-                $data['size'] = $file->getSize();
-            }
+            if ($this->config->get('uploader.verify_remote_meta', false)) {
+                try {
+                    $data['size'] = $filesystem->fileSize($path);
+                } catch (Throwable) {
+                    $data['size'] = $file->getSize();
+                }
 
-            try {
-                $data['mime'] = $filesystem->mimeType($path) ?: $file->getMime();
-            } catch (Throwable) {
+                try {
+                    $data['mime'] = $filesystem->mimeType($path) ?: $file->getMime();
+                } catch (Throwable) {
+                    $data['mime'] = $file->getMime();
+                }
+            } else {
+                $data['size'] = $file->getSize();
                 $data['mime'] = $file->getMime();
             }
         }
 
-        $data['disk'] = $disk ?? (string) $this->config->get('filesystem.default', '');
+        $data['disk'] = $disk;
 
         return $data;
+    }
+
+    private function resolveDisk(string $disk): FilesystemDriver
+    {
+        try {
+            return Filesystem::disk($disk);
+        } catch (InvalidArgumentException $e) {
+            throw UploadException::diskNotFound($disk);
+        }
+    }
+
+    private function defaultDisk(): string
+    {
+        return (string) ($this->config->get('uploader.default') ?: $this->config->get('filesystem.default') ?: '');
+    }
+
+    private function renderException(UploadException $e, string $fallbackMessage): JsonResponse
+    {
+        $message = $e->responseMessage() ?? $fallbackMessage;
+
+        return $e->responseCode() >= 500
+            ? Response::fail($e->errors(), $message, $e->responseCode())
+            : Response::error($e->errors(), $message, $e->responseCode());
+    }
+
+    /** @param array<string, mixed> $context */
+    private function logFailure(string $message, Throwable $e, array $context = []): void
+    {
+        $this->logger?->error($message, $context + ['exception' => $e]);
     }
 
     private function message(string $key): string

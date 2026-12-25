@@ -9,9 +9,9 @@ use Initearth\ThinkUploader\Uploader as UploaderService;
 use think\Facade;
 
 /**
- * @method static JsonResponse upload(string $field = 'file', ?string $disk = null, array|string $rules = [], array $options = [])
- * @method static JsonResponse uploadMany(string $field = 'file', ?string $disk = null, array|string $rules = [], array $options = [])
- * @method static JsonResponse delete(string|array $paths, ?string $disk = null)
+ * @method static JsonResponse upload(string $field = 'file', ?string $disk = null, array<string, mixed>|string $rules = [], array<string, mixed> $options = [])
+ * @method static JsonResponse uploadMany(string $field = 'file', ?string $disk = null, array<string, mixed>|string $rules = [], array<string, mixed> $options = [])
+ * @method static JsonResponse delete(string|array<int, string> $paths, ?string $disk = null)
  *
  * @see UploaderService
  */

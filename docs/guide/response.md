@@ -32,7 +32,7 @@
     "origin_name": "avatar.png",
     "size": 20480,
     "mime": "image/png",
-    "disk": "public"
+    "disk": "initearth"
   },
   "error": {}
 }

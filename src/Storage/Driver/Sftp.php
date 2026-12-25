@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Initearth\ThinkUploader\filesystem\driver;
+namespace Initearth\ThinkUploader\Storage\Driver;
 
-use Initearth\ThinkUploader\filesystem\Driver;
+use Initearth\ThinkUploader\Storage\Adapter;
 use League\Flysystem\FilesystemAdapter;
 use League\Flysystem\PhpseclibV3\SftpAdapter;
 use League\Flysystem\PhpseclibV3\SftpConnectionProvider;
 use League\Flysystem\UnixVisibility\PortableVisibilityConverter;
 
 /** SFTP 驱动（依赖 league/flysystem-sftp-v3） */
-class Sftp extends Driver
+class Sftp extends Adapter
 {
     public const string DRIVER = 'sftp';
 

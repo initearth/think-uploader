@@ -20,6 +20,6 @@ features:
     details: 成功、校验失败、存储失败均由 initearth/think-response 返回 JsonResponse，格式与宿主 API 一致。
   - title: 单文件与多文件
     details: upload() 自动识别单/多文件，uploadMany() 显式返回 files 列表，原生支持 fileSize、fileExt、fileMime、image。
-  - title: 远程存储开箱即用
-    details: 内置阿里云 OSS、七牛、腾讯云 COS 驱动，另支持 S3、GCS、FTP、SFTP，可选 SDK 未安装时给出明确提示。
+  - title: 本地与远程存储开箱即用
+    details: 封装 initearth 公开磁盘（支持 domain 绝对 URL），内置阿里云 OSS、七牛、腾讯云 COS 驱动，另支持 S3、GCS、FTP、SFTP。
 ---

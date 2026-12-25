@@ -19,7 +19,7 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
 
-        $this->tempDir = sys_get_temp_dir() . '/think-uploader-test-' . bin2hex(random_bytes(6));
+        $this->tempDir = sys_get_temp_dir().'/think-uploader-test-'.bin2hex(random_bytes(6));
         mkdir($this->tempDir, 0777, true);
 
         $this->setUploaderConfig();
@@ -40,7 +40,11 @@ abstract class TestCase extends BaseTestCase
         }
 
         $config->set([
-            'uploader' => array_replace_recursive(require dirname(__DIR__) . '/src/config.php', $overrides),
+            'uploader' => array_replace_recursive(
+                require dirname(__DIR__).'/src/config.php',
+                ['default' => 'local'],
+                $overrides
+            ),
             'filesystem' => [
                 'default' => 'local',
                 'disks' => [
@@ -73,7 +77,7 @@ abstract class TestCase extends BaseTestCase
 
     protected function createTempFile(string $name = 'demo.txt', string $content = 'plain text'): string
     {
-        $path = $this->tempDir . DIRECTORY_SEPARATOR . 'source-' . $name;
+        $path = $this->tempDir.DIRECTORY_SEPARATOR.'source-'.$name;
         file_put_contents($path, $content);
 
         return $path;
@@ -90,7 +94,7 @@ abstract class TestCase extends BaseTestCase
                 continue;
             }
 
-            $path = $dir . DIRECTORY_SEPARATOR . $item;
+            $path = $dir.DIRECTORY_SEPARATOR.$item;
             is_dir($path) ? $this->removeDir($path) : unlink($path);
         }
 

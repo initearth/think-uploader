@@ -13,6 +13,7 @@ export default defineConfig({
     nav: [
       { text: '首页', link: '/' },
       { text: '指南', link: '/guide/', activeMatch: '^/guide/' },
+      { text: '驱动', link: '/guide/drivers', activeMatch: '^/guide/drivers' },
       { text: 'API 参考', link: '/guide/api', activeMatch: '^/guide/api' }
     ],
     sidebar: {
@@ -31,6 +32,20 @@ export default defineConfig({
             { text: '存储磁盘', link: '/guide/filesystem' },
             { text: 'API 参考', link: '/guide/api' },
             { text: '示例', link: '/guide/examples' }
+          ]
+        },
+        {
+          text: '存储驱动',
+          items: [
+            { text: '驱动总览', link: '/guide/drivers' },
+            { text: 'initearth 公开磁盘', link: '/guide/drivers/initearth' },
+            { text: '阿里云 OSS（aliyun）', link: '/guide/drivers/aliyun' },
+            { text: '腾讯云 COS（qcloud）', link: '/guide/drivers/qcloud' },
+            { text: '七牛云 Kodo（qiniu）', link: '/guide/drivers/qiniu' },
+            { text: 'AWS S3（s3）', link: '/guide/drivers/s3' },
+            { text: 'Google Cloud Storage（google）', link: '/guide/drivers/google' },
+            { text: 'FTP（ftp）', link: '/guide/drivers/ftp' },
+            { text: 'SFTP（sftp）', link: '/guide/drivers/sftp' }
           ]
         }
       ]

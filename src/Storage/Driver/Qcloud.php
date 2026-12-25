@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Initearth\ThinkUploader\filesystem\driver;
+namespace Initearth\ThinkUploader\Storage\Driver;
 
-use Initearth\ThinkUploader\filesystem\Driver;
+use Initearth\ThinkUploader\Storage\Adapter;
 use League\Flysystem\FilesystemAdapter;
 use Overtrue\Flysystem\Cos\CosAdapter;
 
 /** 腾讯云 COS 驱动（依赖 overtrue/flysystem-cos） */
-class Qcloud extends Driver
+class Qcloud extends Adapter
 {
     public const string DRIVER = 'qcloud';
 

@@ -8,14 +8,13 @@
 <?php
 
 return [
-    'default' => 'public',
+    'default' => 'initearth',
 
     'disks' => [
-        'public' => [
-            'type' => 'local',
-            'root' => public_path('storage'),
-            'url'  => '/storage',
-            'visibility' => 'public',
+        'initearth' => [
+            'type' => 'initearth',
+            // 默认 root = public_path('storage')、url = '/storage'、visibility = 'public'
+            'domain' => env('APP_URL', ''), // 可选：配置后 url() 返回绝对地址
         ],
     ],
 ];
@@ -31,8 +30,11 @@ return [
 <?php
 
 return [
-    // 默认磁盘，对应 config/filesystem.php 中的 disks.*
-    'default' => 'public',
+    // 默认磁盘，对应 config/filesystem.php 中的 disks.*，优先于 filesystem.default
+    'default' => 'initearth',
+
+    // 是否从存储服务二次校验 size/mime（默认使用本地 UploadedFile 元信息）
+    'verify_remote_meta' => false,
 
     // ThinkPHP 原生文件验证规则，直接传给 validate()
     'rules' => [
@@ -77,4 +79,4 @@ return [
 
 - `success_message` / `error_message` / `fail_message`：响应 `message`
 - `include_url`：是否包含 `url`
-- `include_meta`：是否包含 `size`、`mime`
+- `include_meta`：是否包含 `size`、`mime`；默认直接取本地 `UploadedFile` 的元信息，避免对远程存储发起额外的 `fileSize()` / `mimeType()` 请求，设置 `uploader.verify_remote_meta => true` 可改为从存储服务二次校验

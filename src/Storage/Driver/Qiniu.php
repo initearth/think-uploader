@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Initearth\ThinkUploader\filesystem\driver;
+namespace Initearth\ThinkUploader\Storage\Driver;
 
-use Initearth\ThinkUploader\filesystem\Driver;
+use Initearth\ThinkUploader\Storage\Adapter;
 use League\Flysystem\FilesystemAdapter;
 use Overtrue\Flysystem\Qiniu\QiniuAdapter;
 
 /** 七牛云 Kodo 驱动（依赖 overtrue/flysystem-qiniu） */
-class Qiniu extends Driver
+class Qiniu extends Adapter
 {
     public const string DRIVER = 'qiniu';
 

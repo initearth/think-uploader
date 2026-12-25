@@ -12,7 +12,7 @@ use think\Container;
 use think\Lang;
 use think\Request;
 
-$autoload = dirname(__DIR__) . '/vendor/autoload.php';
+$autoload = dirname(__DIR__).'/vendor/autoload.php';
 if (!is_file($autoload)) {
     fwrite(STDERR, "请先运行 composer install\n");
     exit(1);
@@ -25,7 +25,7 @@ Container::setInstance($app);
 $app->instance('app', $app);
 
 $config = new Config($app->getConfigPath(), $app->getConfigExt());
-$config->set(['uploader' => require dirname(__DIR__) . '/src/config.php']);
+$config->set(['uploader' => require dirname(__DIR__).'/src/config.php']);
 $app->instance('config', $config);
 
 $lang = new Lang($app);

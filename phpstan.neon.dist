@@ -1,0 +1,13 @@
+parameters:
+    level: 8
+    paths:
+        - src
+    tmpDir: .phpunit.cache/phpstan
+    reportUnmatchedIgnoredErrors: false
+    ignoreErrors:
+        -
+            identifier: class.notFound
+            path: src/Storage/Driver/*
+        -
+            identifier: return.type
+            path: src/Storage/Driver/*

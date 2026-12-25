@@ -1,29 +1,33 @@
 # 存储磁盘
 
-磁盘统一在官方 `config/filesystem.php` 的 `disks.*` 中配置。本包通过 `Initearth\ThinkUploader\Filesystem` 扩展官方 `think\Filesystem`：优先解析本包内置的远程驱动，未命中时自动回退到官方 `think\filesystem\driver\*`（如 `local`）。
+磁盘统一在官方 `config/filesystem.php` 的 `disks.*` 中配置。本包通过 `Initearth\ThinkUploader\Filesystem` 扩展官方 `think\Filesystem`：优先解析本包内置驱动，未命中时自动回退到官方 `think\filesystem\driver\*`（如 `local`）。
 
-## 本地磁盘
+## 公开磁盘（initearth）
+
+`type=initearth` 由 `Initearth\ThinkUploader\Storage\Driver\Initearth` 实现，继承官方 `Local`，默认 `root = public_path('storage')`、`url = '/storage'`、`visibility = 'public'`。完整说明见 [initearth 公开磁盘驱动](/guide/drivers/initearth)，全部驱动见 [驱动总览](/guide/drivers)：
 
 ```php
 return [
-    'default' => 'public',
+    'default' => 'initearth',
     'disks' => [
-        'public' => [
-            'type' => 'local',
-            'root' => public_path('storage'),
-            'url'  => '/storage',
-            'visibility' => 'public',
+        'initearth' => [
+            'type' => 'initearth',
+            'domain' => env('APP_URL', ''), // 可选：配置后 url() 返回绝对地址
         ],
     ],
 ];
 ```
 
-默认本地存储位于 `runtime/storage`；使用 `disk('public')` 并运行 `php think storage:link` 后即可通过 `/storage/...` 访问。
+- `domain` 为空时返回 `/storage/...` 相对路径；配置后返回 `https://example.com/storage/...`。
+- `url` 本身为绝对地址（`http://` / `https://`）时忽略 `domain`；`root`、`url`、`visibility` 均可按需覆盖。
 
-## 远程驱动一览
+`type=local` 仍回退官方 `Local` 实现，默认本地存储位于 `runtime/storage`；运行 `php think storage:link` 后可通过 `/storage/...` 访问。
+
+## 驱动一览
 
 | `type` | 存储服务 | 依赖包 | 主要配置项 |
 | --- | --- | --- | --- |
+| `initearth` | 公开本地磁盘 | 已内置（`Initearth`） | `root`、`url`、`domain`、`visibility` |
 | `aliyun` | 阿里云 OSS | `overtrue/flysystem-oss`（已内置） | `access_key_id`、`access_key_secret`、`bucket`、`region`、`endpoint`、`domain`、`prefix` |
 | `qiniu` | 七牛云 Kodo | `overtrue/flysystem-qiniu`（已内置） | `access_key`、`secret_key`、`bucket`、`domain` |
 | `qcloud` | 腾讯云 COS | `overtrue/flysystem-cos`（已内置） | `region`、`app_id`、`secret_id`、`secret_key`、`bucket` |
@@ -32,7 +36,7 @@ return [
 | `ftp` | FTP | `league/flysystem-ftp` | `host`、`username`、`password`、`root`、`passive`（需 `ext-ftp`） |
 | `sftp` | SFTP | `league/flysystem-sftp-v3` | `host`、`username`、`password` 或 `privateKey`、`root`、`port` |
 
-`aliyun`、`qiniu`、`qcloud` 开箱即用；其余可选驱动未安装对应 SDK 时，实例化驱动会抛出 `UploadException`，`Uploader::upload()` 会将其转换为统一失败响应（`error.driver` 与 `error.package` 给出安装提示）。
+`initearth`、`aliyun`、`qiniu`、`qcloud` 开箱即用；其余可选驱动未安装对应 SDK 时，实例化驱动会抛出 `UploadException`，`Uploader::upload()` 会将其转换为统一失败响应（`error.driver` 与 `error.package` 给出安装提示）。
 
 ## 配置示例
 
@@ -42,10 +46,9 @@ composer require league/flysystem-aws-s3-v3
 
 ```php
 'disks' => [
-    'public' => [
-        'type' => 'local',
-        'root' => public_path('storage'),
-        'url'  => '/storage',
+    'initearth' => [
+        'type' => 'initearth',
+        'domain' => env('APP_URL', ''),
     ],
     'aliyun' => [
         'type' => 'aliyun',
@@ -69,7 +72,7 @@ composer require league/flysystem-aws-s3-v3
 ],
 ```
 
-URL 解析优先级：磁盘配置的 `url`（CDN / 公开直链） > 适配器的 `getUrl()`（或 S3 临时签名 URL） > `null`。
+URL 解析优先级：磁盘配置的 `url`（CDN / 公开直链） > `signed => true` 时的临时签名 URL（S3 默认开启） > 适配器的 `getUrl()` > `null`。路径会先经 Flysystem 规范化；详见 [驱动总览](/guide/drivers)。
 
 上传时指定磁盘名即可：
 
@@ -86,7 +89,7 @@ return Uploader::upload('file', 'aliyun');
 ```php
 use think\facade\Filesystem;
 
-$disk = Filesystem::disk('public');
+$disk = Filesystem::disk('initearth');
 $path = $disk->putFile('topic', request()->file('image'));
 $url  = $disk->url($path);
 $disk->fileExists($path);

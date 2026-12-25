@@ -2,23 +2,25 @@
 
 declare(strict_types=1);
 
-namespace Initearth\ThinkUploader\filesystem\driver;
+namespace Initearth\ThinkUploader\Storage\Driver;
 
 use Aws\S3\S3Client;
-use Initearth\ThinkUploader\filesystem\Driver;
+use Initearth\ThinkUploader\Storage\Adapter;
 use League\Flysystem\AwsS3V3\AwsS3V3Adapter;
 use League\Flysystem\AwsS3V3\PortableVisibilityConverter as AwsS3PortableVisibilityConverter;
-use League\Flysystem\Config;
 use League\Flysystem\FilesystemAdapter;
 use League\Flysystem\Visibility;
 use think\helper\Arr;
 
 /** AWS S3 / 兼容 S3 驱动（依赖 league/flysystem-aws-s3-v3） */
-class S3 extends Driver
+class S3 extends Adapter
 {
     public const string DRIVER = 's3';
 
     public const string PACKAGE = 'league/flysystem-aws-s3-v3';
+
+    /** 未配置 url 时默认生成临时签名 URL */
+    protected bool $defaultSigned = true;
 
     protected function createAdapter(): FilesystemAdapter
     {
@@ -38,24 +40,10 @@ class S3 extends Driver
         );
     }
 
-    #[\Override]
-    public function url(string $path): string
-    {
-        if (isset($this->config['url']) && is_string($this->config['url']) && $this->config['url'] !== '') {
-            return $this->concatPathToUrl($this->config['url'], $path);
-        }
-
-        if (!$this->adapter instanceof AwsS3V3Adapter) {
-            return parent::url($path);
-        }
-
-        $expireAt = new \DateTimeImmutable();
-        $expireAt = $expireAt->add(\DateInterval::createFromDateString(($this->config['expire'] ?? 1800) . ' seconds'));
-
-        return $this->adapter->temporaryUrl($path, $expireAt, new Config());
-    }
-
-    /** @param array<string, mixed> $config */
+    /**
+     * @param  array<string, mixed> $config
+     * @return array<string, mixed>
+     */
     protected function formatS3Config(array $config): array
     {
         $config += ['version' => 'latest'];
@@ -64,6 +52,6 @@ class S3 extends Driver
             $config['credentials'] = Arr::only($config, ['key', 'secret', 'token']);
         }
 
-        return Arr::except($config, ['token']);
+        return Arr::except($config, ['token', 'url', 'signed', 'expire']);
     }
 }

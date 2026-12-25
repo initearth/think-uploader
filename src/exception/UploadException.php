@@ -43,6 +43,27 @@ class UploadException extends RuntimeException implements ResponsiveException
         return new self($message, 500, '存储驱动未安装', ['driver' => $driver, 'package' => $package]);
     }
 
+    /** @param list<string> $keys */
+    public static function invalidOptions(array $keys): self
+    {
+        return new self(
+            '未知的上传选项：'.implode(', ', $keys),
+            400,
+            '上传参数错误',
+            ['options' => '未知选项：'.implode(', ', $keys)]
+        );
+    }
+
+    public static function invalidFiles(string $field): self
+    {
+        return new self(
+            sprintf('上传字段 [%s] 包含无效的文件数据', $field),
+            400,
+            '上传参数校验失败',
+            [$field => '上传文件数据格式无效']
+        );
+    }
+
     #[\Override]
     public function responseCode(): int
     {
