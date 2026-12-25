@@ -1,8 +1,8 @@
 # 配置
 
-## 1. 存储磁盘：`config/filesystem.php`
+本包只引入一份上传配置 `config/uploader.php`；磁盘配置完全沿用官方 `config/filesystem.php`。
 
-本包不接管磁盘配置，磁盘统一由 ThinkPHP 官方 `topthink/think-filesystem` 管理：
+## 1. 磁盘配置：`config/filesystem.php`
 
 ```php
 <?php
@@ -13,30 +13,32 @@ return [
     'disks' => [
         'initearth' => [
             'type' => 'initearth',
-            // 默认 root = public_path('storage')、url = '/storage'、visibility = 'public'
+            // 默认 root = public_path('storage')
+            // 默认 url = '/storage'，visibility = 'public'
             'domain' => env('APP_URL', ''), // 可选：配置后 url() 返回绝对地址
         ],
     ],
 ];
 ```
 
-详见 [存储磁盘](/guide/filesystem)。
+`Initearth\ThinkUploader\Filesystem` 按 `disks.*.type` 优先解析本包 `src/Storage/Driver/` 下的驱动类，未命中时回退官方 `think\filesystem\driver\*`（如 `local`）。完整驱动列表见 [驱动总览](/guide/drivers)。
 
-## 2. 上传规则与响应：`config/uploader.php`
+## 2. 上传配置：`config/uploader.php`
 
-执行 `php think vendor:publish` 后生成：
+执行 `php think vendor:publish` 后生成，内容与包内 `src/config.php` 一致：
 
 ```php
 <?php
 
 return [
-    // 默认磁盘，对应 config/filesystem.php 中的 disks.*，优先于 filesystem.default
+    // 默认磁盘名，对应 config/filesystem.php 的 disks.*；优先于 filesystem.default
     'default' => 'initearth',
 
-    // 是否从存储服务二次校验 size/mime（默认使用本地 UploadedFile 元信息）
+    // 是否从存储服务二次校验 size/mime
+    // false 时直接取本地 UploadedFile 元信息，避免额外的远程 HEAD 请求
     'verify_remote_meta' => false,
 
-    // ThinkPHP 原生文件验证规则，直接传给 validate()
+    // ThinkPHP 原生文件验证规则，留空表示不校验
     'rules' => [
         'fileSize' => 10 * 1024 * 1024,
         // 'fileExt'  => 'jpg,jpeg,png,gif,webp',
@@ -44,7 +46,7 @@ return [
         // 'image'    => '200,200,jpg',
     ],
 
-    // 统一响应文案与字段控制
+    // 统一响应文案与 data 字段控制
     'response' => [
         'success_message' => '上传成功',
         'error_message'   => '上传参数校验失败',
@@ -55,28 +57,33 @@ return [
 ];
 ```
 
-## 原生验证规则
+### 默认磁盘优先级
 
-`rules` 与 `Uploader::upload()` 的 `$rules` 参数都直接使用 ThinkPHP 原生规则，支持数组或字符串形式：
+1. `Uploader::upload()` / `delete()` 显式传入的 `$disk`；
+2. `config/uploader.php` 的 `default`；
+3. `config/filesystem.php` 的 `default`。
+
+### 验证规则
+
+`rules` 与 `Uploader::upload()` 的 `$rules` 参数均直接传给 ThinkPHP `validate()`，支持数组或字符串写法：
 
 | 规则 | 说明 | 示例 |
 | --- | --- | --- |
 | `fileSize` | 单文件最大字节数 | `'fileSize' => 5 * 1024 * 1024` |
 | `fileExt` | 允许的文件后缀，逗号分隔或数组 | `'fileExt' => 'jpg,jpeg,png'` |
 | `fileMime` | 允许的 MIME 类型，逗号分隔或数组 | `'fileMime' => 'image/jpeg,image/png'` |
-| `image` | 校验图片宽高与类型 | `'image' => '200,200,jpg'` |
+| `image` | 校验图片宽高与类型 | `'image' => '200,200,jpg,png'` |
 
-也可使用字符串写法，如 `'fileSize:10485760|fileExt:jpg,png'`。
+字符串写法如 `'fileSize:5242880|fileExt:jpg,png'`。
 
-## 规则生效优先级
+**生效优先级**：`options.validate` > 方法参数 `$rules` > `config/uploader.php` 的 `rules`。传入规则会完全覆盖默认规则，不会合并。
 
-1. 未传 `$rules` 且未传 `$options['validate']` 时，使用 `config/uploader.php` 的 `rules`；
-2. 传入 `$rules` 或 `$options['validate']` 时，完全覆盖配置中的默认规则（`$options['validate']` 优先于 `$rules`）。
+### 响应字段
 
-## 响应配置
+`response` 节点控制文案与 `data` 字段：
 
-`response` 节点控制统一响应文案及 `data` 字段：
+- `success_message` / `error_message` / `fail_message`：对应成功、校验失败、存储失败的 `message`；
+- `include_url`：是否包含 `url`；生成失败时降级为 `null` 并记录日志；
+- `include_meta`：是否包含 `size`、`mime`；默认取本地元信息，设置 `verify_remote_meta => true` 后改为从存储服务二次校验（失败时回退本地元信息）。
 
-- `success_message` / `error_message` / `fail_message`：响应 `message`
-- `include_url`：是否包含 `url`
-- `include_meta`：是否包含 `size`、`mime`；默认直接取本地 `UploadedFile` 的元信息，避免对远程存储发起额外的 `fileSize()` / `mimeType()` 请求，设置 `uploader.verify_remote_meta => true` 可改为从存储服务二次校验
+响应结构详见 [统一响应](/guide/response)。

@@ -1,24 +1,8 @@
 # 统一响应
 
-本包依赖 `initearth/think-response`，`Uploader::upload()`、`uploadMany()`、`delete()` 均返回 `Initearth\ThinkResponse\http\JsonResponse`，与宿主项目的统一响应格式保持一致。
-
-## 响应结构
-
-`think-response` 的输出统一包含 `status`、`code`、`message`、`data`、`error` 五个字段：
-
-```json
-{
-  "status": "success",
-  "code": 200,
-  "message": "上传成功",
-  "data": {},
-  "error": {}
-}
-```
+`Uploader::upload()`、`uploadMany()`、`delete()` 均返回 `Initearth\ThinkResponse\http\JsonResponse`，统一包含 `status`、`code`、`message`、`data`、`error` 五个字段。
 
 ## 成功响应
-
-由 `Response::success()` 生成，`status` 为 `success`，`code` 为 `200`：
 
 ```json
 {
@@ -26,9 +10,9 @@
   "code": 200,
   "message": "上传成功",
   "data": {
-    "path": "images/avatar.png",
-    "url": "/storage/images/avatar.png",
-    "name": "avatar.png",
+    "path": "images/20261225/abc.png",
+    "url": "/storage/images/20261225/abc.png",
+    "name": "abc.png",
     "origin_name": "avatar.png",
     "size": 20480,
     "mime": "image/png",
@@ -38,22 +22,20 @@
 }
 ```
 
-`data` 字段说明：
-
-| 字段 | 说明 |
+| `data` 字段 | 说明 |
 | --- | --- |
-| `path` | 相对于磁盘根目录的存储路径（`putFile()` 返回值，统一使用 `/` 分隔） |
-| `url` | 文件访问 URL；由 `include_url` 控制，无法生成时为 `null` |
+| `path` | 相对于磁盘根目录的存储路径，统一使用 `/` 分隔 |
+| `url` | 文件访问 URL；由 `response.include_url` 控制，无法生成时为 `null` |
 | `name` | 生成后的文件名（`basename(path)`） |
 | `origin_name` | 原始文件名，仅上传 `UploadedFile` 时存在 |
-| `size` / `mime` | 文件元数据；由 `include_meta` 控制 |
-| `disk` | 当前磁盘名称 |
+| `size` / `mime` | 文件元数据；由 `response.include_meta` 控制 |
+| `disk` | 当前使用的磁盘名 |
 
-多文件上传时 `data` 为 `{"files": [ ... ], "count": 2}`。
+多文件响应中 `data` 为 `{"files": [{ ... }, { ... }], "count": 2}`；删除响应中 `data` 为 `{"deleted": ["images/20261225/abc.png"]}`。
 
-## 校验失败响应
+## 校验与参数错误（error）
 
-校验由 ThinkPHP 原生 `validate()` 完成，失败时由 `Response::error()` 生成 HTTP 400 响应：
+由 ThinkPHP 原生 `validate()` 或选项校验触发，HTTP 400、`status: error`：
 
 ```json
 {
@@ -67,18 +49,16 @@
 }
 ```
 
-`error` 的键为表单字段名，值是 `ValidateException` 的提示信息；支持的规则见 [配置](/guide/config)。
+`error` 的键为表单字段名或 `disk` / `options`；规则见 [配置](/guide/config)。
 
-## 存储失败与配置错误响应
+## 存储与运行错误（fail）
 
-- 写入失败（`putFile()` 返回 `false` 或其他异常）由 `Response::fail()` 返回 HTTP 500、`status: fail`；
-- 磁盘不存在等配置错误返回 HTTP 400、`status: error`，`error.disk` 给出说明。
+- 写入失败、可选驱动依赖未安装等 5xx 异常由 `Response::fail()` 输出 HTTP 500、`status: fail`；缺少依赖时 `error.driver` 与 `error.package` 给出安装提示。
+- 未知异常仅通过 `Psr\Log\LoggerInterface` 记录日志，客户端只收到 `response.fail_message`，不泄露 SDK 凭据或内部异常消息。
 
 ## 异常处理器集成
 
-`Initearth\ThinkUploader\exception\UploadException` 实现了 `Initearth\ThinkResponse\contract\ResponsiveException`，提供 `responseCode()`、`responseMessage()` 与 `errors()`。
-
-在宿主 `config/think_response.php` 中开启异常处理后，`UploadException` 会被统一格式化：
+`UploadException` 实现 `Initearth\ThinkResponse\contract\ResponsiveException`，提供 `responseCode()`、`responseMessage()` 与 `errors()`。在宿主 `config/think_response.php` 中开启异常处理后可直接抛异常并返回统一格式：
 
 ```php
 'exception' => [
@@ -88,7 +68,7 @@
 ],
 ```
 
-此时 `UploadException::diskNotFound('unknown')` 将输出：
+例如 `UploadException::diskNotFound('unknown')` 输出：
 
 ```json
 {
@@ -116,4 +96,4 @@
 ],
 ```
 
-业务码规则、HTTP 状态映射等仍由 `initearth/think-response` 统一管理。
+字段默认值、业务码与 HTTP 状态映射由 `initearth/think-response` 统一管理。

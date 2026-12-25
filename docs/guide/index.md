@@ -1,19 +1,21 @@
 # 介绍与安装
 
-`initearth/think-uploader` 面向 **ThinkPHP 8.1+** / **PHP 8.4+**，严格遵循 [ThinkPHP 8.0 官方上传文档](https://doc.thinkphp.cn/v8_0/upload.html)：
+`initearth/think-uploader` 面向 **ThinkPHP 8.1+ / PHP 8.4+**，在官方体系之上补齐「上传 → 校验 → 存储 → 统一响应」这一条链路：
 
-- 存储层使用官方 [`topthink/think-filesystem`](https://github.com/top-think/think-filesystem)（`think\facade\Filesystem`），本地与远程存储由官方 `config/filesystem.php` 的 `disks.*` 管理；
-- 校验层使用框架原生 `validate()`，支持 `fileSize`、`fileExt`、`fileMime`、`image` 规则与多文件数组；
-- 响应层使用 [`initearth/think-response`](https://github.com/initearth/think-response)，统一输出 `JsonResponse`。
+- **存储**：基于官方 [`topthink/think-filesystem`](https://github.com/top-think/think-filesystem)，磁盘统一在 `config/filesystem.php` 管理；本包通过 `Initearth\ThinkUploader\Filesystem` 扩展驱动解析，未命中时回退官方实现。
+- **校验**：直接调用框架原生 `validate()`，支持 `fileSize`、`fileExt`、`fileMime`、`image` 等规则及多文件数组。
+- **响应**：由 [`initearth/think-response`](https://github.com/initearth/think-response) 输出 `JsonResponse`，与宿主 API 格式一致。
 
 ## 环境要求
 
-| 依赖 | 版本 |
+| 项目 | 要求 |
 | --- | --- |
-| PHP | `>=8.4`（`ext-fileinfo`、`ext-json`） |
-| topthink/framework | `^8.1` |
-| topthink/think-filesystem | `^3.0` |
-| initearth/think-response | `^9.0` |
+| PHP | `>=8.4` |
+| 扩展 | 直接依赖 `ext-fileinfo`；随包云 SDK 还需 `ext-json`、`ext-curl`、`ext-simplexml`、`ext-xml`、`ext-mbstring`、`ext-libxml` |
+| `topthink/framework` | `^8.1` |
+| `topthink/think-filesystem` | `^3.0` |
+| `initearth/think-response` | `^9.0` |
+| 内置云 SDK | `alibabacloud/oss-v2:^0.4`、`qcloud/cos-sdk-v5:^2.6`、`initearth/qiniu-php-sdk:dev-main` |
 
 ## 安装
 
@@ -22,9 +24,25 @@ composer require initearth/think-uploader
 php think vendor:publish
 ```
 
-## 快速开始
+Composer 自动注册服务 `Initearth\ThinkUploader\Service` 与默认配置 `uploader`；`vendor:publish` 将默认配置发布到宿主项目的 `config/uploader.php`。
 
-先配置官方 `config/filesystem.php`（详见 [配置](/guide/config)），然后在控制器中直接返回统一响应：
+## 第一个上传接口
+
+先在 `config/filesystem.php` 中声明磁盘（详见 [配置](/guide/config)）：
+
+```php
+return [
+    'default' => 'initearth',
+    'disks' => [
+        'initearth' => [
+            'type' => 'initearth',
+            'domain' => env('APP_URL', ''),
+        ],
+    ],
+];
+```
+
+然后在控制器中直接返回统一响应：
 
 ```php
 <?php
@@ -47,7 +65,7 @@ class UploadController
 }
 ```
 
-响应示例：
+成功时返回：
 
 ```json
 {
@@ -67,4 +85,9 @@ class UploadController
 }
 ```
 
-下一步：[配置](/guide/config)、[统一响应](/guide/response)、[存储磁盘](/guide/filesystem)。
+## 下一步
+
+- [配置](/guide/config)：磁盘、默认规则与响应文案
+- [API 参考](/guide/api)：门面方法、上传选项与异常
+- [驱动总览](/guide/drivers)：8 种存储驱动与选型
+- [示例](/guide/examples)：多文件、图片校验、命名规则与底层操作

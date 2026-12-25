@@ -2,12 +2,12 @@
 
 > 返回 [驱动总览](../drivers)
 
-`qiniu` 驱动直接基于 [`initearth/qiniu-php-sdk`](https://github.com/initearth/qiniu-php-sdk)（七牛云 PHP SDK 的 PHP 8.4 兼容分支，沿用 `Qiniu\` 命名空间并修复隐式可空参数弃用），由本包内置的 `Initearth\ThinkUploader\Storage\Qiniu\KodoAdapter` 实现 Flysystem 标准接口，对应驱动类 `Initearth\ThinkUploader\Storage\Driver\Qiniu`。依赖已随本包安装，开箱即用，无需额外的 Flysystem 第三方七牛适配层。
+`qiniu` 直接基于 [`initearth/qiniu-php-sdk`](https://github.com/initearth/qiniu-php-sdk)（沿用 `Qiniu\` 命名空间并修复 PHP 8.4 隐式可空参数弃用的七牛 SDK 分支），由 `Initearth\ThinkUploader\Storage\Qiniu\KodoAdapter` 实现 Flysystem 接口，驱动类为 `Initearth\ThinkUploader\Storage\Driver\Qiniu`。依赖已随本包安装。
 
 ## 安装
 
 ```bash
-# 已随 initearth/think-uploader 安装，无需重复执行
+# 已随 initearth/think-uploader 安装
 composer require initearth/qiniu-php-sdk:dev-main
 ```
 
@@ -31,17 +31,17 @@ composer require initearth/qiniu-php-sdk:dev-main
 | `access_key` | — | 必填，七牛云 AccessKey |
 | `secret_key` | — | 必填，七牛云 SecretKey |
 | `bucket` | — | 必填，对象存储空间名称 |
-| `domain` | — | 必填，绑定在存储空间上的 CDN / 测试域名，用于生成访问 URL |
+| `domain` | — | 必填，绑定在存储空间上的 CDN / 测试域名 |
 | `prefix` / `root` | `''` | 对象 key 前缀 |
 | `scheme` / `use_https` | `https` | `domain` 未带协议时使用的协议 |
 | `token_expires` | `3600` | 上传凭证有效期（秒） |
-| `url` | — | 覆盖访问直链，优先级高于适配器 `getUrl()` |
+| `url` | — | 覆盖访问直链，优先级最高 |
 | `signed` / `expire` | `false` / `1800` | 驱动级私有下载签名 URL 开关与有效期（秒） |
-| `visibility` | `public` | 默认可见性，由 `Driver` 基类透传给 Flysystem；七牛对象级 ACL 不支持单独设置 |
+| `visibility` | `public` | 默认可见性；Kodo 不支持对象级 ACL 单独设置 |
 
 ## URL 生成
 
-优先级为 `url` > `signed => true` 时的私有下载签名 URL（`expire` 秒，默认 1800，调用 `Auth::privateDownloadUrl()`） > 适配器 `getUrl()`（按 `domain` 拼接，默认 `https://` 并对路径片段做 URL 编码） > 无法生成时 `Uploader` 返回 `url: null`。建议 `domain` 直接填写带协议的地址，如 `https://cdn.example.com`；私有空间可启用 `signed`。
+优先级为 `url` > `signed => true` 时的 `Auth::privateDownloadUrl()` 私有下载签名 URL > 适配器 `getUrl()`（按 `domain` 拼接，默认 `https://`，路径片段 URL 编码） > `null`。私有空间可启用 `signed`，或使用 `Filesystem::disk('qiniu')->getTemporaryUrl()` 手动签发。
 
 ## 使用示例
 
@@ -60,8 +60,6 @@ return Uploader::delete('images/20261225/abc.png', 'qiniu');
 
 ## 注意事项
 
-- `access_key`、`secret_key`、`bucket`、`domain` 四项缺一不可，缺失时 `KodoAdapter` 会抛出 `InvalidArgumentException`。
-- `domain` 必须是已绑定到该 Bucket 的域名（CDN 域名或七牛测试域名），否则生成的 URL 无法访问。
+- `access_key`、`secret_key`、`bucket`、`domain` 缺一不可，缺失时 `KodoAdapter` 抛出 `InvalidArgumentException`。
+- `domain` 必须是已绑定到该 Bucket 的域名（CDN 或七牛测试域名），否则生成的 URL 无法访问。
 - `initearth/qiniu-php-sdk` 已修复原版 `qiniu/php-sdk` 在 PHP 8.4 下的隐式可空参数弃用警告，无需屏蔽 `E_DEPRECATED`。
-- 私有空间如需临时下载链接，可直接使用 `Filesystem::disk('qiniu')->getTemporaryUrl()`（由底层适配器提供）。
-- `Qiniu` 驱动使用 `initearth/qiniu-php-sdk` 原生 SDK（`Auth`、`UploadManager`、`BucketManager`、`CdnManager` 等），不再依赖 `overtrue/flysystem-qiniu`。

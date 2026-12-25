@@ -1,10 +1,10 @@
 # 存储磁盘
 
-磁盘统一在官方 `config/filesystem.php` 的 `disks.*` 中配置。本包通过 `Initearth\ThinkUploader\Filesystem` 扩展官方 `think\Filesystem`：优先解析本包内置驱动，未命中时自动回退到官方 `think\filesystem\driver\*`（如 `local`）。
+磁盘统一在官方 `config/filesystem.php` 的 `disks.*` 中配置。`Initearth\ThinkUploader\Service` 将 `think\Filesystem` 绑定到 `Initearth\ThinkUploader\Filesystem`：按 `disks.*.type` 优先解析本包 `src/Storage/Driver/` 下的类，未命中时回退官方 `think\filesystem\driver\*`（如 `local`）。
 
-## 公开磁盘（initearth）
+## 默认磁盘 `initearth`
 
-`type=initearth` 由 `Initearth\ThinkUploader\Storage\Driver\Initearth` 实现，继承官方 `Local`，默认 `root = public_path('storage')`、`url = '/storage'`、`visibility = 'public'`。完整说明见 [initearth 公开磁盘驱动](/guide/drivers/initearth)，全部驱动见 [驱动总览](/guide/drivers)：
+`type=initearth` 继承官方 `Local`，默认 `root = public_path('storage')`、`url = '/storage'`、`visibility = public`，无需额外依赖：
 
 ```php
 return [
@@ -18,25 +18,25 @@ return [
 ];
 ```
 
-- `domain` 为空时返回 `/storage/...` 相对路径；配置后返回 `https://example.com/storage/...`。
-- `url` 本身为绝对地址（`http://` / `https://`）时忽略 `domain`；`root`、`url`、`visibility` 均可按需覆盖。
+- `domain` 为空时返回 `/storage/...`；配置后拼接为 `https://example.com/storage/...`。
+- `url` 已是绝对地址时忽略 `domain`；`root`、`url`、`visibility` 均可覆盖。
 
-`type=local` 仍回退官方 `Local` 实现，默认本地存储位于 `runtime/storage`；运行 `php think storage:link` 后可通过 `/storage/...` 访问。
+`type=local` 仍回退官方 `Local`（默认 `runtime/storage`，通常配合 `php think storage:link` 访问）。详见 [initearth 公开磁盘驱动](/guide/drivers/initearth)。
 
 ## 驱动一览
 
 | `type` | 存储服务 | 依赖包 | 主要配置项 |
 | --- | --- | --- | --- |
-| `initearth` | 公开本地磁盘 | 已内置（`Initearth`） | `root`、`url`、`domain`、`visibility` |
+| `initearth` | 公开本地磁盘 | 已内置 | `root`、`url`、`domain`、`visibility` |
 | `aliyun` | 阿里云 OSS | `alibabacloud/oss-v2`（已内置） | `access_key_id`、`access_key_secret`、`bucket`、`region`、`endpoint`、`domain`、`prefix` |
+| `qcloud` | 腾讯云 COS | `qcloud/cos-sdk-v5`（已内置） | `secret_id`、`secret_key`、`app_id`、`bucket`、`region`、`cdn` |
 | `qiniu` | 七牛云 Kodo | `initearth/qiniu-php-sdk`（已内置） | `access_key`、`secret_key`、`bucket`、`domain` |
-| `qcloud` | 腾讯云 COS | `qcloud/cos-sdk-v5`（已内置） | `region`、`app_id`、`secret_id`、`secret_key`、`bucket` |
-| `s3` | AWS S3 / 兼容 S3 | `league/flysystem-aws-s3-v3` | `credentials`、`region`、`version`、`bucket`、`endpoint` |
-| `google` | Google Cloud Storage | `league/flysystem-google-cloud-storage` | `project_id`、`bucket`、`prefix` |
-| `ftp` | FTP | `league/flysystem-ftp` | `host`、`username`、`password`、`root`、`passive`（需 `ext-ftp`） |
-| `sftp` | SFTP | `league/flysystem-sftp-v3` | `host`、`username`、`password` 或 `privateKey`、`root`、`port` |
+| `s3` | AWS S3 / 兼容 S3 | `league/flysystem-aws-s3-v3` | `credentials`、`region`、`bucket`、`endpoint`、`url` |
+| `google` | Google Cloud Storage | `league/flysystem-google-cloud-storage` | `project_id`、`bucket`、`prefix`、`url` |
+| `ftp` | FTP | `league/flysystem-ftp` + `ext-ftp` | `host`、`username`、`password`、`root`、`url` |
+| `sftp` | SFTP | `league/flysystem-sftp-v3` | `host`、`username`、`password` / `privateKey`、`root`、`url` |
 
-`initearth`、`aliyun`、`qiniu`、`qcloud` 开箱即用；其余可选驱动未安装对应 SDK 时，实例化驱动会抛出 `UploadException`，`Uploader::upload()` 会将其转换为统一失败响应（`error.driver` 与 `error.package` 给出安装提示）。
+带「已内置」的四个驱动开箱即用；其余驱动按需安装。未安装对应依赖时，实例化驱动会抛出 `UploadException`，`Uploader` 转为 `status: fail` 并在 `error.driver` / `error.package` 中给出安装提示。
 
 ## 配置示例
 
@@ -66,13 +66,12 @@ composer require league/flysystem-aws-s3-v3
         'region' => env('S3_REGION'),
         'version' => 'latest',
         'bucket' => env('S3_BUCKET'),
-        'url' => env('S3_CDN_URL', ''),
-        'expire' => 1800, // 未配置 url 时生成临时签名 URL 的有效期（秒）
+        'endpoint' => env('S3_ENDPOINT'),
+        'url' => env('S3_CDN_URL', ''), // 留空则生成临时签名 URL
+        'expire' => 1800,
     ],
 ],
 ```
-
-URL 解析优先级：磁盘配置的 `url`（CDN / 公开直链） > `signed => true` 时的临时签名 URL（S3 默认开启） > 适配器的 `getUrl()` > `null`。路径会先经 Flysystem 规范化；详见 [驱动总览](/guide/drivers)。
 
 上传时指定磁盘名即可：
 
@@ -82,9 +81,20 @@ use Initearth\ThinkUploader\facade\Uploader;
 return Uploader::upload('file', 'aliyun');
 ```
 
-## 直接使用官方 Filesystem
+## URL 解析优先级
 
-`Uploader` 负责「上传 + 统一响应」。下载、读取、复制、列目录等操作直接使用 `think\facade\Filesystem`：
+远程驱动统一继承 `Initearth\ThinkUploader\Storage\Adapter`，`url()` 先用 Flysystem `WhitespacePathNormalizer` 规范化路径，再按以下顺序生成地址：
+
+1. 磁盘配置的 `url`（CDN / 公开直链）；
+2. `signed => true`（S3 默认开启）时生成临时签名 URL，有效期由 `expire` 控制（默认 1800 秒）；
+3. 适配器的 `getUrl()` / `publicUrl()`（OSS / COS / 七牛）；
+4. 无法生成时抛出 `RuntimeException`，`Uploader` 降级为 `url: null` 并记录日志。
+
+`initearth` 驱动另有 `domain` 选项，见 [驱动总览](/guide/drivers)。
+
+## 底层操作
+
+`Uploader` 只负责「上传 / 删除 + 统一响应」。下载、读取、复制、列目录等直接通过官方门面：
 
 ```php
 use think\facade\Filesystem;

@@ -3,7 +3,7 @@ import { defineConfig } from 'vitepress'
 export default defineConfig({
   lang: 'zh-CN',
   title: 'think-uploader',
-  description: '基于官方 think-filesystem 与 validate 的 ThinkPHP 8 文件上传扩展，集成 initearth/think-response 提供统一响应。',
+  description: '基于官方 think-filesystem 与 validate 的 ThinkPHP 8 文件上传扩展，直连云厂商官方 SDK，集成 initearth/think-response 输出统一响应。',
   base: '/think-uploader/',
   lastUpdated: true,
   head: [
