@@ -6,20 +6,22 @@ namespace Initearth\ThinkUploader\filesystem\driver;
 
 use Initearth\ThinkUploader\filesystem\Driver;
 use League\Flysystem\FilesystemAdapter;
-use yzh52521\Flysystem\Oss\OssAdapter;
+use Overtrue\Flysystem\Oss\OssAdapter;
 
-/** 阿里云 OSS 驱动（依赖 yzh52521/flysystem-oss） */
+/** 阿里云 OSS 驱动（依赖 overtrue/flysystem-oss） */
 class Aliyun extends Driver
 {
     public const string DRIVER = 'aliyun';
 
-    public const string PACKAGE = 'yzh52521/flysystem-oss';
+    public const string PACKAGE = 'overtrue/flysystem-oss';
 
     protected function createAdapter(): FilesystemAdapter
     {
         $this->requireAdapter(OssAdapter::class);
 
-        $this->config['isCName'] ??= false;
+        if (!empty($this->config['isCName']) && !isset($this->config['cname'])) {
+            $this->config['cname'] = (bool) $this->config['isCName'];
+        }
 
         return new OssAdapter($this->config);
     }

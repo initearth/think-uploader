@@ -244,15 +244,13 @@ final class UploaderTest extends TestCase
     public function testAllRemoteDriversDeclarePackageAndExtendBaseDriver(): void
     {
         $drivers = [
-            'aliyun' => 'yzh52521/flysystem-oss',
+            'aliyun' => 'overtrue/flysystem-oss',
             'qiniu' => 'overtrue/flysystem-qiniu',
             'qcloud' => 'overtrue/flysystem-cos',
-            'obs' => 'yzh52521/flysystem-obs',
             's3' => 'league/flysystem-aws-s3-v3',
             'google' => 'league/flysystem-google-cloud-storage',
             'ftp' => 'league/flysystem-ftp',
             'sftp' => 'league/flysystem-sftp-v3',
-            'web' => 'hulang/filesystem-web',
         ];
 
         foreach ($drivers as $type => $package) {
@@ -261,6 +259,33 @@ final class UploaderTest extends TestCase
             self::assertSame($type, $class::DRIVER);
             self::assertSame($package, $class::PACKAGE);
             self::assertTrue(is_subclass_of($class, \Initearth\ThinkUploader\filesystem\Driver::class));
+        }
+    }
+
+    public function testBundledOvertrueAdaptersAreInstalled(): void
+    {
+        self::assertTrue(class_exists(\Overtrue\Flysystem\Oss\OssAdapter::class));
+        self::assertTrue(class_exists(\Overtrue\Flysystem\Cos\CosAdapter::class));
+        self::assertTrue(class_exists(\Overtrue\Flysystem\Qiniu\QiniuAdapter::class));
+
+        $qiniu = Container::getInstance()->make(
+            \Initearth\ThinkUploader\filesystem\driver\Qiniu::class,
+            ['config' => ['access_key' => 'ak', 'secret_key' => 'sk', 'bucket' => 'demo', 'domain' => 'https://cdn.example.com']]
+        );
+        self::assertSame('https://cdn.example.com/demo.txt', $qiniu->url('demo.txt'));
+    }
+
+    public function testOptionalRemoteDriversRequirePackage(): void
+    {
+        $drivers = [
+            's3' => 'league/flysystem-aws-s3-v3',
+            'google' => 'league/flysystem-google-cloud-storage',
+            'ftp' => 'league/flysystem-ftp',
+            'sftp' => 'league/flysystem-sftp-v3',
+        ];
+
+        foreach ($drivers as $type => $package) {
+            $class = '\\Initearth\\ThinkUploader\\filesystem\\driver\\' . ucfirst($type);
 
             try {
                 Container::getInstance()->make($class, [[]]);
@@ -279,7 +304,7 @@ final class UploaderTest extends TestCase
             'default' => 'local',
             'disks' => [
                 'local' => ['type' => 'local', 'root' => $this->tempDir, 'url' => '/uploads'],
-                'aliyun' => ['type' => 'aliyun', 'bucket' => 'demo'],
+                's3' => ['type' => 's3', 'bucket' => 'demo'],
             ],
         ]]);
         Container::getInstance()->delete(\think\Filesystem::class);
@@ -293,10 +318,10 @@ final class UploaderTest extends TestCase
             ],
         ]);
 
-        $payload = $this->payload(UploaderFacade::upload('file', 'aliyun'));
+        $payload = $this->payload(UploaderFacade::upload('file', 's3'));
         self::assertSame('fail', $payload['status']);
         self::assertSame(500, $payload['code']);
-        self::assertSame('aliyun', $payload['error']['driver']);
-        self::assertSame('yzh52521/flysystem-oss', $payload['error']['package']);
+        self::assertSame('s3', $payload['error']['driver']);
+        self::assertSame('league/flysystem-aws-s3-v3', $payload['error']['package']);
     }
 }

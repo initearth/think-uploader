@@ -4,14 +4,14 @@
 [![ThinkPHP](https://img.shields.io/badge/ThinkPHP-%5E8.1-00A1D6)](https://www.thinkphp.cn/)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-面向 **ThinkPHP 8.1+** / **PHP 8.4+** 的文件上传扩展包。遵循 [ThinkPHP 8.0 官方上传文档](https://doc.thinkphp.cn/v8_0/upload.html)：存储层基于官方 [`topthink/think-filesystem`](https://github.com/top-think/think-filesystem) 扩展远程存储驱动（阿里云 OSS、七牛、COS、OBS、S3、Google Cloud Storage、FTP、SFTP、Web），校验层直接使用框架原生 `validate()`（`fileSize` / `fileExt` / `fileMime` / `image`），并由 [initearth/think-response](https://github.com/initearth/think-response) 输出统一响应。
+面向 **ThinkPHP 8.1+** / **PHP 8.4+** 的文件上传扩展包。遵循 [ThinkPHP 8.0 官方上传文档](https://doc.thinkphp.cn/v8_0/upload.html)：存储层基于官方 [`topthink/think-filesystem`](https://github.com/top-think/think-filesystem) 扩展远程存储驱动（阿里云 OSS、七牛、腾讯云 COS 开箱即用；另支持 S3、Google Cloud Storage、FTP、SFTP），校验层直接使用框架原生 `validate()`（`fileSize` / `fileExt` / `fileMime` / `image`），并由 [initearth/think-response](https://github.com/initearth/think-response) 输出统一响应。
 
 文档站：<https://initearth.github.io/think-uploader/> · 仓库地址：<https://github.com/initearth/think-uploader> · [ThinkPHP-PanGu 索引](https://initearth.github.io/ThinkPHP-PanGu/)
 
 ## 特性
 
-- 内置远程驱动：继承官方 `think\filesystem\Driver`，提供 `aliyun`、`qiniu`、`qcloud`、`obs`、`s3`、`google`、`ftp`、`sftp`、`web` 九种驱动，本地 `local` 自动回退官方实现。
-- 可选依赖按需安装：未安装对应 SDK 时给出明确的 `composer require` 提示并转为统一失败响应。
+- 内置远程驱动：继承官方 `think\filesystem\Driver`，提供 `aliyun`、`qiniu`、`qcloud`、`s3`、`google`、`ftp`、`sftp` 七种驱动，本地 `local` 自动回退官方实现。
+- 国内云存储开箱即用：已内置 `overtrue/flysystem-oss`、`overtrue/flysystem-cos`、`overtrue/flysystem-qiniu`；其余可选依赖按需安装，未安装时给出明确的 `composer require` 提示并转为统一失败响应。
 - 原生校验：直接复用 ThinkPHP 的 `fileSize`、`fileExt`、`fileMime`、`image` 规则，天然支持单文件与多文件数组。
 - 统一响应：成功、校验失败、存储失败均由 `initearth/think-response` 返回 `JsonResponse`。
 - 单/多文件自动适配：`upload()` 自动识别单文件与多文件，`uploadMany()` 显式返回 `data.files`。
@@ -25,6 +25,9 @@
 | topthink/framework | `^8.1` |
 | topthink/think-filesystem | `^3.0` |
 | initearth/think-response | `^9.0` |
+| overtrue/flysystem-oss | `^1.0` |
+| overtrue/flysystem-cos | `^5.2` |
+| overtrue/flysystem-qiniu | `^3.2` |
 
 ## 安装
 
@@ -58,31 +61,30 @@ return [
 
 ### 远程存储驱动
 
-按需安装适配器依赖：
+`aliyun`、`qiniu`、`qcloud` 依赖已随包安装，其余驱动按需安装适配器依赖：
 
 | `type` | 存储服务 | 需要安装 |
 | --- | --- | --- |
-| `aliyun` | 阿里云 OSS | `composer require yzh52521/flysystem-oss` |
-| `qiniu` | 七牛云 Kodo | `composer require overtrue/flysystem-qiniu` |
-| `qcloud` | 腾讯云 COS | `composer require overtrue/flysystem-cos` |
-| `obs` | 华为云 OBS | `composer require yzh52521/flysystem-obs` |
+| `aliyun` | 阿里云 OSS | 已内置（`overtrue/flysystem-oss`） |
+| `qiniu` | 七牛云 Kodo | 已内置（`overtrue/flysystem-qiniu`） |
+| `qcloud` | 腾讯云 COS | 已内置（`overtrue/flysystem-cos`） |
 | `s3` | AWS S3 / 兼容 S3 | `composer require league/flysystem-aws-s3-v3` |
 | `google` | Google Cloud Storage | `composer require league/flysystem-google-cloud-storage` |
 | `ftp` | FTP | `composer require league/flysystem-ftp`（另需 `ext-ftp`） |
 | `sftp` | SFTP | `composer require league/flysystem-sftp-v3` |
-| `web` | 自定义 HTTP 上传接口 | `composer require hulang/filesystem-web` |
 
 然后在 `config/filesystem.php` 中增加 `disks.*`：
 
 ```php
 'aliyun' => [
     'type' => 'aliyun',
-    'access_id' => env('OSS_ACCESS_ID'),
-    'access_secret' => env('OSS_ACCESS_SECRET'),
+    'access_key_id' => env('OSS_ACCESS_KEY_ID'),
+    'access_key_secret' => env('OSS_ACCESS_KEY_SECRET'),
     'bucket' => env('OSS_BUCKET'),
+    'region' => env('OSS_REGION', 'cn-hangzhou'),
     'endpoint' => env('OSS_ENDPOINT'),
-    'isCName' => true,
-    'url' => env('OSS_CDN_URL', ''),
+    'domain' => env('OSS_CDN_DOMAIN', ''),
+    'prefix' => '',
 ],
 's3' => [
     'type' => 's3',

@@ -22,24 +22,22 @@ return [
 
 ## 远程驱动一览
 
-| `type` | 存储服务 | 可选依赖包 | 主要配置项 |
+| `type` | 存储服务 | 依赖包 | 主要配置项 |
 | --- | --- | --- | --- |
-| `aliyun` | 阿里云 OSS | `yzh52521/flysystem-oss` | `access_id`、`access_secret`、`bucket`、`endpoint`、`isCName` |
-| `qiniu` | 七牛云 Kodo | `overtrue/flysystem-qiniu` | `access_key`、`secret_key`、`bucket`、`domain` |
-| `qcloud` | 腾讯云 COS | `overtrue/flysystem-cos` | `region`、`app_id`、`secret_id`、`secret_key`、`bucket` |
-| `obs` | 华为云 OBS | `yzh52521/flysystem-obs` | `key`、`secret`、`bucket`、`endpoint`、`is_cname` |
+| `aliyun` | 阿里云 OSS | `overtrue/flysystem-oss`（已内置） | `access_key_id`、`access_key_secret`、`bucket`、`region`、`endpoint`、`domain`、`prefix` |
+| `qiniu` | 七牛云 Kodo | `overtrue/flysystem-qiniu`（已内置） | `access_key`、`secret_key`、`bucket`、`domain` |
+| `qcloud` | 腾讯云 COS | `overtrue/flysystem-cos`（已内置） | `region`、`app_id`、`secret_id`、`secret_key`、`bucket` |
 | `s3` | AWS S3 / 兼容 S3 | `league/flysystem-aws-s3-v3` | `credentials`、`region`、`version`、`bucket`、`endpoint` |
 | `google` | Google Cloud Storage | `league/flysystem-google-cloud-storage` | `project_id`、`bucket`、`prefix` |
 | `ftp` | FTP | `league/flysystem-ftp` | `host`、`username`、`password`、`root`、`passive`（需 `ext-ftp`） |
 | `sftp` | SFTP | `league/flysystem-sftp-v3` | `host`、`username`、`password` 或 `privateKey`、`root`、`port` |
-| `web` | 自定义 HTTP 上传接口 | `hulang/filesystem-web` | `domain`、`url`、`secret_id`、`secret_key`、`bucket` |
 
-未安装对应 SDK 时，实例化驱动会抛出 `UploadException`，`Uploader::upload()` 会将其转换为统一失败响应（`error.driver` 与 `error.package` 给出安装提示）。
+`aliyun`、`qiniu`、`qcloud` 开箱即用；其余可选驱动未安装对应 SDK 时，实例化驱动会抛出 `UploadException`，`Uploader::upload()` 会将其转换为统一失败响应（`error.driver` 与 `error.package` 给出安装提示）。
 
 ## 配置示例
 
 ```bash
-composer require yzh52521/flysystem-oss league/flysystem-aws-s3-v3
+composer require league/flysystem-aws-s3-v3
 ```
 
 ```php
@@ -51,12 +49,13 @@ composer require yzh52521/flysystem-oss league/flysystem-aws-s3-v3
     ],
     'aliyun' => [
         'type' => 'aliyun',
-        'access_id' => env('OSS_ACCESS_ID'),
-        'access_secret' => env('OSS_ACCESS_SECRET'),
+        'access_key_id' => env('OSS_ACCESS_KEY_ID'),
+        'access_key_secret' => env('OSS_ACCESS_KEY_SECRET'),
         'bucket' => env('OSS_BUCKET'),
+        'region' => env('OSS_REGION', 'cn-hangzhou'),
         'endpoint' => env('OSS_ENDPOINT'),
-        'isCName' => true,
-        'url' => env('OSS_CDN_URL', ''),
+        'domain' => env('OSS_CDN_DOMAIN', ''),
+        'prefix' => '',
     ],
     's3' => [
         'type' => 's3',
