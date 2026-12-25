@@ -7,9 +7,9 @@
 | `type` | 存储服务 | 驱动类 | 依赖包 | 状态 |
 | --- | --- | --- | --- | --- |
 | `initearth` | 公开本地磁盘 | `Initearth` | 无（继承官方 `Local`） | 开箱即用 |
-| `aliyun` | 阿里云 OSS | `Aliyun` | `overtrue/flysystem-oss` | 已内置 |
-| `qcloud` | 腾讯云 COS | `Qcloud` | `overtrue/flysystem-cos` | 已内置 |
-| `qiniu` | 七牛云 Kodo | `Qiniu` | `overtrue/flysystem-qiniu` | 已内置 |
+| `aliyun` | 阿里云 OSS | `Aliyun` | `alibabacloud/oss-v2` | 已内置 |
+| `qcloud` | 腾讯云 COS | `Qcloud` | `qcloud/cos-sdk-v5` | 已内置 |
+| `qiniu` | 七牛云 Kodo | `Qiniu` | `initearth/qiniu-php-sdk` | 已内置 |
 | `s3` | AWS S3 / 兼容 S3 | `S3` | `league/flysystem-aws-s3-v3` | 可选安装 |
 | `google` | Google Cloud Storage | `Google` | `league/flysystem-google-cloud-storage` | 可选安装 |
 | `ftp` | FTP | `Ftp` | `league/flysystem-ftp` + `ext-ftp` | 可选安装 |

@@ -6,13 +6,13 @@
 
 面向 **ThinkPHP 8.1+** / **PHP 8.4+** 的文件上传扩展包。遵循 [ThinkPHP 8.0 官方上传文档](https://doc.thinkphp.cn/v8_0/upload.html)：存储层基于官方 [`topthink/think-filesystem`](https://github.com/top-think/think-filesystem) 封装 `initearth` 公开磁盘并扩展远程存储驱动（阿里云 OSS、七牛、腾讯云 COS 开箱即用；另支持 S3、Google Cloud Storage、FTP、SFTP），校验层直接使用框架原生 `validate()`（`fileSize` / `fileExt` / `fileMime` / `image`），并由 [initearth/think-response](https://github.com/initearth/think-response) 输出统一响应。
 
-文档站：<https://initearth.github.io/think-uploader/> · 仓库地址：<https://github.com/initearth/think-uploader> · [ThinkPHP-PanGu 索引](https://initearth.github.io/ThinkPHP-PanGu/)
+文档站：<https://initearth.github.io/think-uploader/> · 仓库地址：<https://github.com/initearth/think-uploader>
 
 ## 特性
 
 - `initearth` 公开磁盘：继承官方 `Local`，默认落盘 `public/storage`、访问路径 `/storage`，支持 `domain` 生成绝对 URL；`local` 自动回退官方实现。
 - 内置远程驱动：继承官方 `think\filesystem\Driver`，提供 `aliyun`、`qiniu`、`qcloud`、`s3`、`google`、`ftp`、`sftp` 七种驱动。
-- 国内云存储开箱即用：已内置 `overtrue/flysystem-oss`、`overtrue/flysystem-cos`、`overtrue/flysystem-qiniu`；其余可选依赖按需安装，未安装时给出明确的 `composer require` 提示并转为统一失败响应。
+- 国内云存储开箱即用：阿里云 OSS、腾讯云 COS、七牛云 Kodo 分别直接基于 `alibabacloud/oss-v2`、`qcloud/cos-sdk-v5`、`initearth/qiniu-php-sdk`；其余可选依赖按需安装，未安装时给出明确的 `composer require` 提示并转为统一失败响应。
 - 原生校验：直接复用 ThinkPHP 的 `fileSize`、`fileExt`、`fileMime`、`image` 规则，天然支持单文件与多文件数组。
 - 统一响应：成功、校验失败、存储失败均由 `initearth/think-response` 返回 `JsonResponse`。
 - 单/多文件自动适配：`upload()` 自动识别单文件与多文件，`uploadMany()` 显式返回 `data.files`。
@@ -27,9 +27,9 @@
 | topthink/framework | `^8.1` |
 | topthink/think-filesystem | `^3.0` |
 | initearth/think-response | `^9.0` |
-| overtrue/flysystem-oss | `^1.0` |
-| overtrue/flysystem-cos | `^5.2` |
-| overtrue/flysystem-qiniu | `^3.2` |
+| alibabacloud/oss-v2 | `^0.4` |
+| qcloud/cos-sdk-v5 | `^2.6` |
+| initearth/qiniu-php-sdk | `dev-main` |
 
 ## 安装
 
@@ -69,9 +69,9 @@ return [
 | `type` | 存储服务 | 需要安装 |
 | --- | --- | --- |
 | `initearth` | 公开本地磁盘 | 已内置（`Initearth`，继承官方 `Local`） |
-| `aliyun` | 阿里云 OSS | 已内置（`overtrue/flysystem-oss`） |
-| `qiniu` | 七牛云 Kodo | 已内置（`overtrue/flysystem-qiniu`） |
-| `qcloud` | 腾讯云 COS | 已内置（`overtrue/flysystem-cos`） |
+| `aliyun` | 阿里云 OSS | 已内置（`alibabacloud/oss-v2` 官方 SDK + 自研 Flysystem 适配器） |
+| `qiniu` | 七牛云 Kodo | 已内置（`initearth/qiniu-php-sdk` + 自研 Flysystem 适配器） |
+| `qcloud` | 腾讯云 COS | 已内置（`qcloud/cos-sdk-v5` 官方 SDK + 自研 Flysystem 适配器） |
 | `s3` | AWS S3 / 兼容 S3 | `composer require league/flysystem-aws-s3-v3` |
 | `google` | Google Cloud Storage | `composer require league/flysystem-google-cloud-storage` |
 | `ftp` | FTP | `composer require league/flysystem-ftp`（另需 `ext-ftp`） |

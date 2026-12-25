@@ -4,25 +4,22 @@ declare(strict_types=1);
 
 namespace Initearth\ThinkUploader\Storage\Driver;
 
+use AlibabaCloud\Oss\V2\Client;
 use Initearth\ThinkUploader\Storage\Adapter;
+use Initearth\ThinkUploader\Storage\Oss\OssV2Adapter;
 use League\Flysystem\FilesystemAdapter;
-use Overtrue\Flysystem\Oss\OssAdapter;
 
-/** 阿里云 OSS 驱动（依赖 overtrue/flysystem-oss） */
+/** 阿里云 OSS 驱动（直接基于 alibabacloud/oss-v2 官方 SDK） */
 class Aliyun extends Adapter
 {
     public const string DRIVER = 'aliyun';
 
-    public const string PACKAGE = 'overtrue/flysystem-oss';
+    public const string PACKAGE = 'alibabacloud/oss-v2';
 
     protected function createAdapter(): FilesystemAdapter
     {
-        $this->requireAdapter(OssAdapter::class);
+        $this->requireAdapter(Client::class);
 
-        if (!empty($this->config['isCName']) && !isset($this->config['cname'])) {
-            $this->config['cname'] = (bool) $this->config['isCName'];
-        }
-
-        return new OssAdapter($this->config);
+        return new OssV2Adapter($this->config);
     }
 }

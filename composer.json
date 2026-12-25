@@ -28,15 +28,14 @@
   "require": {
     "php": ">=8.4",
     "ext-fileinfo": "*",
+    "alibabacloud/oss-v2": "^0.4",
+    "initearth/qiniu-php-sdk": "dev-main",
     "initearth/think-response": "^9.0",
-    "overtrue/flysystem-cos": "^5.2",
-    "overtrue/flysystem-oss": "^1.0",
-    "overtrue/flysystem-qiniu": "^3.2",
+    "qcloud/cos-sdk-v5": "^2.6",
     "topthink/framework": "^8.1",
     "topthink/think-filesystem": "^3.0"
   },
   "require-dev": {
-    "laravel/pint": "^1.22",
     "phpstan/phpstan": "^2.1",
     "phpunit/phpunit": "^12.0"
   },
@@ -73,14 +72,11 @@
     "sort-packages": true
   },
   "scripts": {
-    "test": "php -d error_reporting=8191 vendor/bin/phpunit",
+    "test": "vendor/bin/phpunit",
     "analyse": "phpstan analyse",
-    "style": "pint --test",
-    "format": "pint",
     "check": [
       "@composer validate --strict",
       "@analyse",
-      "@style",
       "@test"
     ]
   }

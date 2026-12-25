@@ -4,6 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use AlibabaCloud\Oss\V2\Client;
+use AlibabaCloud\Oss\V2\Config as SdkConfig;
+use AlibabaCloud\Oss\V2\Credentials\StaticCredentialsProvider;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Psr7\Response;
 use Initearth\ThinkResponse\contract\ResponsiveException;
 use Initearth\ThinkResponse\exception\Handle;
 use Initearth\ThinkResponse\http\JsonResponse;
@@ -11,7 +19,13 @@ use Initearth\ThinkResponse\Response as ResponseService;
 use Initearth\ThinkResponse\value\ResponseConfig;
 use Initearth\ThinkUploader\exception\UploadException;
 use Initearth\ThinkUploader\facade\Uploader as UploaderFacade;
+use Initearth\ThinkUploader\Storage\Cos\CosV5Adapter;
+use Initearth\ThinkUploader\Storage\Oss\OssV2Adapter;
+use Initearth\ThinkUploader\Storage\Qiniu\KodoAdapter;
 use Initearth\ThinkUploader\Uploader;
+use League\Flysystem\Config as FlysystemConfig;
+use Psr\Http\Message\RequestInterface;
+use Qcloud\Cos\Client as CosClient;
 use Tests\Fixture\FlakyDisk;
 use Tests\Fixture\MixedFilesRequest;
 use Tests\Fixture\ThrowingDisk;
@@ -297,9 +311,9 @@ final class UploaderTest extends TestCase
     public function testAllRemoteDriversDeclarePackageAndExtendBaseDriver(): void
     {
         $drivers = [
-            'aliyun' => 'overtrue/flysystem-oss',
-            'qiniu' => 'overtrue/flysystem-qiniu',
-            'qcloud' => 'overtrue/flysystem-cos',
+            'aliyun' => 'alibabacloud/oss-v2',
+            'qiniu' => 'initearth/qiniu-php-sdk',
+            'qcloud' => 'qcloud/cos-sdk-v5',
             's3' => 'league/flysystem-aws-s3-v3',
             'google' => 'league/flysystem-google-cloud-storage',
             'ftp' => 'league/flysystem-ftp',
@@ -315,17 +329,44 @@ final class UploaderTest extends TestCase
         }
     }
 
-    public function testBundledOvertrueAdaptersAreInstalled(): void
+    public function testBundledStorageAdaptersAreInstalled(): void
     {
-        self::assertTrue(class_exists(\Overtrue\Flysystem\Oss\OssAdapter::class));
-        self::assertTrue(class_exists(\Overtrue\Flysystem\Cos\CosAdapter::class));
-        self::assertTrue(class_exists(\Overtrue\Flysystem\Qiniu\QiniuAdapter::class));
+        self::assertTrue(class_exists(\AlibabaCloud\Oss\V2\Client::class));
+        self::assertTrue(class_exists(\Qcloud\Cos\Client::class));
+        self::assertTrue(class_exists(\Qiniu\Auth::class));
 
         $qiniu = Container::getInstance()->make(
             \Initearth\ThinkUploader\Storage\Driver\Qiniu::class,
             ['config' => ['access_key' => 'ak', 'secret_key' => 'sk', 'bucket' => 'demo', 'domain' => 'https://cdn.example.com']]
         );
         self::assertSame('https://cdn.example.com/demo.txt', $qiniu->url('demo.txt'));
+
+        $aliyun = Container::getInstance()->make(
+            \Initearth\ThinkUploader\Storage\Driver\Aliyun::class,
+            ['config' => [
+                'access_key_id' => 'ak',
+                'access_key_secret' => 'sk',
+                'bucket' => 'demo',
+                'region' => 'cn-hangzhou',
+                'prefix' => 'uploads',
+                'domain' => 'https://cdn.example.com',
+            ]]
+        );
+        self::assertSame('https://cdn.example.com/uploads/images/a.png', $aliyun->url('images/a.png'));
+
+        $qcloud = Container::getInstance()->make(
+            \Initearth\ThinkUploader\Storage\Driver\Qcloud::class,
+            ['config' => [
+                'secret_id' => 'ak',
+                'secret_key' => 'sk',
+                'app_id' => '1250000000',
+                'bucket' => 'demo',
+                'region' => 'ap-guangzhou',
+                'prefix' => 'uploads',
+                'cdn' => 'https://cdn.example.com',
+            ]]
+        );
+        self::assertSame('https://cdn.example.com/uploads/images/a.png', $qcloud->url('images/a.png'));
     }
 
     public function testOptionalRemoteDriversRequirePackage(): void
@@ -546,5 +587,109 @@ final class UploaderTest extends TestCase
             'expire' => 600,
         ]);
         self::assertStringContainsString('x-oss-signature=', $aliyun->url('images//a.png'));
+    }
+
+    public function testOssV2AdapterWritesAndDeletesThroughOfficialClient(): void
+    {
+        $history = [];
+        $stack = HandlerStack::create(new MockHandler([
+            new Response(200, ['ETag' => '"d41d8cd98f00b204e9800998ecf8427e"']),
+            new Response(204),
+        ]));
+        $stack->push(Middleware::history($history));
+
+        $client = new Client(new SdkConfig(
+            region: 'cn-hangzhou',
+            credentialsProvider: new StaticCredentialsProvider('ak', 'sk'),
+        ), ['handler' => $stack]);
+
+        $adapter = new OssV2Adapter([
+            'access_key_id' => 'ak',
+            'access_key_secret' => 'sk',
+            'bucket' => 'demo',
+            'region' => 'cn-hangzhou',
+            'prefix' => 'uploads',
+        ], $client);
+
+        $adapter->write('images/a.png', 'hello', new FlysystemConfig());
+        $adapter->delete('images/a.png');
+
+        self::assertCount(2, $history);
+        self::assertSame('PUT', $history[0]['request']->getMethod());
+        self::assertSame('demo.oss-cn-hangzhou.aliyuncs.com', $history[0]['request']->getUri()->getHost());
+        self::assertSame('/uploads/images/a.png', $history[0]['request']->getUri()->getPath());
+        self::assertSame('hello', (string) $history[0]['request']->getBody());
+        self::assertSame('DELETE', $history[1]['request']->getMethod());
+        self::assertSame('/uploads/images/a.png', $history[1]['request']->getUri()->getPath());
+    }
+
+    public function testCosV5AdapterWritesDeletesAndSignsThroughOfficialClient(): void
+    {
+        $client = new CosClient([
+            'region' => 'ap-guangzhou',
+            'scheme' => 'https',
+            'credentials' => [
+                'appId' => '1250000000',
+                'secretId' => 'ak',
+                'secretKey' => 'sk',
+                'token' => null,
+                'anonymous' => false,
+            ],
+        ]);
+
+        $requests = [];
+        $client->httpClient->getConfig('handler')->push(
+            static function (callable $handler) use (&$requests): callable {
+                return static function (RequestInterface $request, array $options) use (&$requests) {
+                    $requests[] = $request;
+
+                    return Create::promiseFor(new Response(200, ['ETag' => '"abc"']));
+                };
+            }
+        );
+
+        $adapter = new CosV5Adapter([
+            'secret_id' => 'ak',
+            'secret_key' => 'sk',
+            'app_id' => '1250000000',
+            'bucket' => 'demo',
+            'region' => 'ap-guangzhou',
+            'prefix' => 'uploads',
+        ], $client);
+
+        $adapter->write('images/a.png', 'hello', new FlysystemConfig());
+        $adapter->delete('images/a.png');
+
+        self::assertCount(2, $requests);
+        self::assertSame('PUT', $requests[0]->getMethod());
+        self::assertSame('https', $requests[0]->getUri()->getScheme());
+        self::assertSame('demo-1250000000.cos.ap-guangzhou.myqcloud.com', $requests[0]->getUri()->getHost());
+        self::assertSame('/uploads/images/a.png', $requests[0]->getUri()->getPath());
+        self::assertSame('hello', (string) $requests[0]->getBody());
+        self::assertSame('DELETE', $requests[1]->getMethod());
+        self::assertSame('/uploads/images/a.png', $requests[1]->getUri()->getPath());
+
+        self::assertSame(
+            'https://demo-1250000000.cos.ap-guangzhou.myqcloud.com/uploads/images/a.png',
+            $adapter->getUrl('images/a.png')
+        );
+        self::assertStringContainsString('sign=', $adapter->getTemporaryUrl('images/a.png', time() + 600));
+    }
+
+    public function testKodoAdapterGeneratesPublicAndSignedUrls(): void
+    {
+        $adapter = new KodoAdapter([
+            'access_key' => 'ak',
+            'secret_key' => 'sk',
+            'bucket' => 'demo',
+            'domain' => 'https://cdn.example.com',
+            'prefix' => 'uploads',
+        ]);
+
+        self::assertSame('https://cdn.example.com/uploads/images/a.png', $adapter->getUrl('images/a.png'));
+
+        $signed = $adapter->getTemporaryUrl('images/a.png', time() + 600);
+        self::assertStringStartsWith('https://cdn.example.com/uploads/images/a.png?e=', $signed);
+        self::assertStringContainsString('&token=ak:', $signed);
     }
 }

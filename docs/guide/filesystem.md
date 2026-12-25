@@ -28,9 +28,9 @@ return [
 | `type` | 存储服务 | 依赖包 | 主要配置项 |
 | --- | --- | --- | --- |
 | `initearth` | 公开本地磁盘 | 已内置（`Initearth`） | `root`、`url`、`domain`、`visibility` |
-| `aliyun` | 阿里云 OSS | `overtrue/flysystem-oss`（已内置） | `access_key_id`、`access_key_secret`、`bucket`、`region`、`endpoint`、`domain`、`prefix` |
-| `qiniu` | 七牛云 Kodo | `overtrue/flysystem-qiniu`（已内置） | `access_key`、`secret_key`、`bucket`、`domain` |
-| `qcloud` | 腾讯云 COS | `overtrue/flysystem-cos`（已内置） | `region`、`app_id`、`secret_id`、`secret_key`、`bucket` |
+| `aliyun` | 阿里云 OSS | `alibabacloud/oss-v2`（已内置） | `access_key_id`、`access_key_secret`、`bucket`、`region`、`endpoint`、`domain`、`prefix` |
+| `qiniu` | 七牛云 Kodo | `initearth/qiniu-php-sdk`（已内置） | `access_key`、`secret_key`、`bucket`、`domain` |
+| `qcloud` | 腾讯云 COS | `qcloud/cos-sdk-v5`（已内置） | `region`、`app_id`、`secret_id`、`secret_key`、`bucket` |
 | `s3` | AWS S3 / 兼容 S3 | `league/flysystem-aws-s3-v3` | `credentials`、`region`、`version`、`bucket`、`endpoint` |
 | `google` | Google Cloud Storage | `league/flysystem-google-cloud-storage` | `project_id`、`bucket`、`prefix` |
 | `ftp` | FTP | `league/flysystem-ftp` | `host`、`username`、`password`、`root`、`passive`（需 `ext-ftp`） |

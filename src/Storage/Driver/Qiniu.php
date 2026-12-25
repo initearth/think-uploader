@@ -5,25 +5,21 @@ declare(strict_types=1);
 namespace Initearth\ThinkUploader\Storage\Driver;
 
 use Initearth\ThinkUploader\Storage\Adapter;
+use Initearth\ThinkUploader\Storage\Qiniu\KodoAdapter;
 use League\Flysystem\FilesystemAdapter;
-use Overtrue\Flysystem\Qiniu\QiniuAdapter;
+use Qiniu\Auth;
 
-/** 七牛云 Kodo 驱动（依赖 overtrue/flysystem-qiniu） */
+/** 七牛云 Kodo 驱动（直接基于 initearth/qiniu-php-sdk） */
 class Qiniu extends Adapter
 {
     public const string DRIVER = 'qiniu';
 
-    public const string PACKAGE = 'overtrue/flysystem-qiniu';
+    public const string PACKAGE = 'initearth/qiniu-php-sdk';
 
     protected function createAdapter(): FilesystemAdapter
     {
-        $this->requireAdapter(QiniuAdapter::class);
+        $this->requireAdapter(Auth::class);
 
-        return new QiniuAdapter(
-            (string) ($this->config['access_key'] ?? ''),
-            (string) ($this->config['secret_key'] ?? ''),
-            (string) ($this->config['bucket'] ?? ''),
-            (string) ($this->config['domain'] ?? '')
-        );
+        return new KodoAdapter($this->config);
     }
 }
