@@ -32,9 +32,9 @@ Composer 自动注册服务 `Initearth\ThinkUploader\Service` 与默认配置 `u
 
 ```php
 return [
-    'default' => 'initearth',
+    'default' => 'uploads',
     'disks' => [
-        'initearth' => [
+        'uploads' => [
             'type' => 'initearth',
             'domain' => env('APP_URL', ''),
         ],
@@ -55,7 +55,7 @@ class UploadController
 {
     public function image()
     {
-        return Uploader::upload('image', 'initearth', [
+        return Uploader::upload('image', 'uploads', [
             'fileSize' => 5 * 1024 * 1024,
             'fileExt'  => 'jpg,jpeg,png,webp',
         ], [
@@ -79,7 +79,7 @@ class UploadController
     "origin_name": "avatar.png",
     "size": 20480,
     "mime": "image/png",
-    "disk": "initearth"
+    "disk": "uploads"
   },
   "error": {}
 }

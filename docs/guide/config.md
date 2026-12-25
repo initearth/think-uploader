@@ -1,6 +1,6 @@
 # 配置
 
-上传策略统一在 `config/uploader.php` 中声明；磁盘可继续写在官方 `config/filesystem.php`，也可通过 `uploader.disks` 直接声明（服务注册时合并到 `filesystem.disks`）。
+上传策略统一在 `config/uploader.php` 中声明；磁盘可继续写在官方 `config/filesystem.php`，也可通过 `uploader.disks` 直接声明（服务注册时作为默认合并到 `filesystem.disks`，宿主同名配置优先）。
 
 ## 1. 磁盘配置：`config/filesystem.php`
 
@@ -8,10 +8,10 @@
 <?php
 
 return [
-    'default' => 'initearth',
+    'default' => 'uploads',
 
     'disks' => [
-        'initearth' => [
+        'uploads' => [
             'type' => 'initearth',
             // 默认 root = public_path('storage')
             // 默认 url = '/storage'，visibility = 'public'
@@ -32,10 +32,12 @@ return [
 
 return [
     // 默认磁盘名；优先于 filesystem.default
-    'default' => 'initearth',
+    'default' => 'uploads',
 
-    // 可选：在此声明磁盘，服务注册时合并到 filesystem.disks
-    'disks' => [],
+    // 默认磁盘声明，服务注册时合并到 filesystem.disks；宿主同名配置优先
+    'disks' => [
+        'uploads' => ['type' => 'initearth'],
+    ],
 
     // 是否从存储服务二次校验 size/mime
     // false 时直接取本地 UploadedFile 元信息，避免额外的远程请求

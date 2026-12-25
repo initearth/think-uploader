@@ -16,7 +16,7 @@
     "origin_name": "avatar.png",
     "size": 20480,
     "mime": "image/png",
-    "disk": "initearth"
+    "disk": "uploads"
   },
   "error": {}
 }

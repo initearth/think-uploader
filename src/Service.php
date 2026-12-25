@@ -15,9 +15,10 @@ final class Service extends BaseService
         $disks = $this->app->config->get('uploader.disks', []);
         if (is_array($disks) && $disks !== []) {
             $filesystem = (array) $this->app->config->get('filesystem', []);
+            // uploader.disks 提供默认磁盘，宿主 filesystem.disks 中的同名配置优先
             $filesystem['disks'] = array_replace(
-                is_array($filesystem['disks'] ?? null) ? $filesystem['disks'] : [],
-                $disks
+                $disks,
+                is_array($filesystem['disks'] ?? null) ? $filesystem['disks'] : []
             );
             $this->app->config->set(['filesystem' => $filesystem]);
         }

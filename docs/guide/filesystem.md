@@ -2,15 +2,15 @@
 
 磁盘统一在官方 `config/filesystem.php` 的 `disks.*` 中配置。`Initearth\ThinkUploader\Service` 将 `think\Filesystem` 绑定到 `Initearth\ThinkUploader\Filesystem`：按 `disks.*.type` 优先解析本包 `src/Storage/Driver/` 下的类，未命中时回退官方 `think\filesystem\driver\*`（如 `local`）。
 
-## 默认磁盘 `initearth`
+## 默认磁盘 `uploads`
 
-`type=initearth` 继承官方 `Local`，默认 `root = public_path('storage')`、`url = '/storage'`、`visibility = public`，无需额外依赖：
+默认磁盘名为 `uploads`，其 `type=initearth` 继承官方 `Local`，默认 `root = public_path('storage')`、`url = '/storage'`、`visibility = public`，无需额外依赖：
 
 ```php
 return [
-    'default' => 'initearth',
+    'default' => 'uploads',
     'disks' => [
-        'initearth' => [
+        'uploads' => [
             'type' => 'initearth',
             'domain' => env('APP_URL', ''), // 可选：配置后 url() 返回绝对地址
         ],
@@ -46,7 +46,7 @@ composer require league/flysystem-aws-s3-v3
 
 ```php
 'disks' => [
-    'initearth' => [
+    'uploads' => [
         'type' => 'initearth',
         'domain' => env('APP_URL', ''),
     ],
@@ -99,7 +99,7 @@ return Uploader::upload('file', 'aliyun');
 ```php
 use think\facade\Filesystem;
 
-$disk = Filesystem::disk('initearth');
+$disk = Filesystem::disk('uploads');
 $path = $disk->putFile('topic', request()->file('image'));
 $url  = $disk->url($path);
 $disk->fileExists($path);

@@ -45,9 +45,9 @@ php think vendor:publish
 
 ```php
 return [
-    'default' => 'initearth',
+    'default' => 'uploads',
     'disks' => [
-        'initearth' => [
+        'uploads' => [
             'type' => 'initearth',
             'domain' => env('APP_URL', ''), // 可选，设置后 url() 返回绝对地址
         ],
@@ -68,7 +68,7 @@ class UploadController
 {
     public function image()
     {
-        return Uploader::upload('image', 'initearth', [
+        return Uploader::upload('image', 'uploads', [
             'fileSize' => 5 * 1024 * 1024,
             'fileExt'  => 'jpg,jpeg,png,webp',
         ], [
@@ -92,13 +92,13 @@ class UploadController
     "origin_name": "avatar.png",
     "size": 20480,
     "mime": "image/png",
-    "disk": "initearth"
+    "disk": "uploads"
   },
   "error": {}
 }
 ```
 
-多文件使用 `Uploader::uploadMany('images', 'initearth')`，删除使用 `Uploader::delete('images/20261225/a1b2c3d4e5f6.png', 'initearth')`。
+多文件使用 `Uploader::uploadMany('images', 'uploads')`，删除使用 `Uploader::delete('images/20261225/a1b2c3d4e5f6.png', 'uploads')`。不传磁盘名时默认使用 `uploads`。
 
 ## 存储驱动
 
@@ -121,8 +121,10 @@ class UploadController
 
 ```php
 return [
-    'default' => 'initearth',          // 优先于 filesystem.default
-    'disks' => [],                     // 可选：在此声明磁盘，服务注册时合并到 filesystem.disks
+    'default' => 'uploads',            // 优先于 filesystem.default
+    'disks' => [                       // 默认磁盘声明，宿主 filesystem.disks 同名配置优先
+        'uploads' => ['type' => 'initearth'],
+    ],
     'verify_remote_meta' => false,     // true 时通过单次元数据请求二次校验 size/mime
     'security' => [
         'allowed_extensions' => [],    // 留空使用内置白名单；设置后仅允许列出的扩展名

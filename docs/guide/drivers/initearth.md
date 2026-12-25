@@ -2,16 +2,16 @@
 
 > 返回 [驱动总览](../drivers)
 
-`initearth` 是本包默认的公开本地磁盘，对应类 `Initearth\ThinkUploader\Storage\Driver\Initearth`，继承官方 `think\filesystem\driver\Local`。默认落盘 `public/storage`、访问路径 `/storage`，无需额外依赖。
+`initearth` 是本包内置的公开本地驱动（`type=initearth`），对应类 `Initearth\ThinkUploader\Storage\Driver\Initearth`，继承官方 `think\filesystem\driver\Local`。默认磁盘名为 `uploads`，落盘 `public/storage`、访问路径 `/storage`，无需额外依赖。
 
 ## 配置
 
 ```php
 // config/filesystem.php
 return [
-    'default' => 'initearth',
+    'default' => 'uploads',
     'disks' => [
-        'initearth' => [
+        'uploads' => [
             'type' => 'initearth',
             'domain' => env('APP_URL', ''), // 可选：配置后 url() 返回绝对地址
         ],
@@ -19,7 +19,7 @@ return [
 ];
 ```
 
-`config/uploader.php` 的 `default` 同样指向 `initearth`，并优先于 `filesystem.default`。
+`config/uploader.php` 的 `default` 同样指向 `uploads`，并优先于 `filesystem.default`；其 `disks` 节点默认声明 `uploads => ['type' => 'initearth']`，宿主 `config/filesystem.php` 中的同名配置优先。
 
 ## 配置项
 
@@ -50,15 +50,15 @@ return [
 ```php
 use Initearth\ThinkUploader\facade\Uploader;
 
-return Uploader::upload('image', 'initearth', [
+return Uploader::upload('image', 'uploads', [
     'fileSize' => 5 * 1024 * 1024,
     'fileExt' => 'jpg,jpeg,png,webp',
 ], [
     'directory' => 'images',
 ]);
 
-return Uploader::uploadMany('images', 'initearth');
-return Uploader::delete('images/20261225/abc.png', 'initearth');
+return Uploader::uploadMany('images', 'uploads');
+return Uploader::delete('images/20261225/abc.png', 'uploads');
 ```
 
 底层操作可直接使用 `think\facade\Filesystem`：
@@ -66,7 +66,7 @@ return Uploader::delete('images/20261225/abc.png', 'initearth');
 ```php
 use think\facade\Filesystem;
 
-$disk = Filesystem::disk('initearth');
+$disk = Filesystem::disk('uploads');
 $path = $disk->putFile('topic', request()->file('image'));
 $url  = $disk->url($path);
 ```

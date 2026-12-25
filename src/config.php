@@ -6,10 +6,12 @@ declare(strict_types=1);
 // 磁盘配置（root / url / type）沿用官方 config/filesystem.php。
 return [
     // 默认磁盘名称，优先于 filesystem.default
-    'default' => 'initearth',
+    'default' => 'uploads',
 
-    // 可选：在此统一声明磁盘，服务注册时合并到 filesystem.disks；留空则沿用 config/filesystem.php
-    'disks' => [],
+    // 默认磁盘声明：服务注册时合并到 filesystem.disks，宿主 config/filesystem.php 中的同名配置优先
+    'disks' => [
+        'uploads' => ['type' => 'initearth'],
+    ],
 
     // 是否从存储服务二次校验 size/mime（默认使用本地 UploadedFile 元信息，避免远程 HEAD 请求）
     'verify_remote_meta' => false,

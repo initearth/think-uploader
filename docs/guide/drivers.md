@@ -33,9 +33,9 @@
 ```php
 // config/filesystem.php
 return [
-    'default' => 'initearth',
+    'default' => 'uploads',
     'disks' => [
-        'initearth' => ['type' => 'initearth'],
+        'uploads' => ['type' => 'initearth'],
         'aliyun' => ['type' => 'aliyun', /* ... */],
     ],
 ];

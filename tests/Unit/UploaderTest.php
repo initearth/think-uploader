@@ -952,4 +952,37 @@ final class UploaderTest extends TestCase
 
         self::assertInstanceOf(\think\filesystem\driver\Local::class, \think\facade\Filesystem::disk('custom'));
     }
+
+    public function testDefaultUploadsDiskIsAvailableAndHostConfigWins(): void
+    {
+        $config = Container::getInstance()->make('config');
+        $config->set([
+            'uploader' => require dirname(__DIR__, 2).'/src/config.php',
+            'filesystem' => [
+                'default' => 'local',
+                'disks' => [
+                    'local' => ['type' => 'local', 'root' => $this->tempDir, 'url' => '/uploads'],
+                ],
+            ],
+        ]);
+
+        (new \Initearth\ThinkUploader\Service(Container::getInstance()->make('app')))->register();
+
+        self::assertSame('uploads', $config->get('uploader.default'));
+        self::assertInstanceOf(
+            \Initearth\ThinkUploader\Storage\Driver\Initearth::class,
+            \think\facade\Filesystem::disk('uploads')
+        );
+
+        $config->set(['filesystem' => [
+            'default' => 'local',
+            'disks' => [
+                'uploads' => ['type' => 'local', 'root' => $this->tempDir, 'url' => '/host-uploads'],
+            ],
+        ]]);
+        Container::getInstance()->delete(\think\Filesystem::class);
+        (new \Initearth\ThinkUploader\Service(Container::getInstance()->make('app')))->register();
+
+        self::assertInstanceOf(\think\filesystem\driver\Local::class, \think\facade\Filesystem::disk('uploads'));
+    }
 }
