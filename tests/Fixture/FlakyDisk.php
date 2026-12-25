@@ -21,6 +21,7 @@ final class FlakyDisk extends Initearth
         self::$deleted = [];
     }
 
+    /** @param array<string, mixed> $options */
     public function putFile(string $path, File $file, $rule = null, array $options = [])
     {
         ++self::$putCalls;
@@ -31,10 +32,10 @@ final class FlakyDisk extends Initearth
         return parent::putFile($path, $file, $rule, $options);
     }
 
-    public function delete(string $path)
+    public function delete(string $path): void
     {
         self::$deleted[] = $path;
 
-        return $this->filesystem->delete($path);
+        $this->filesystem->delete($path);
     }
 }

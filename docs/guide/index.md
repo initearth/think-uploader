@@ -3,8 +3,8 @@
 `initearth/think-uploader` 面向 **ThinkPHP 8.1+ / PHP 8.4+**，在官方体系之上补齐「上传 → 校验 → 存储 → 统一响应」这一条链路：
 
 - **存储**：基于官方 [`topthink/think-filesystem`](https://github.com/top-think/think-filesystem)，磁盘统一在 `config/filesystem.php` 管理；本包通过 `Initearth\ThinkUploader\Filesystem` 扩展驱动解析，未命中时回退官方实现。
-- **校验**：直接调用框架原生 `validate()`，支持 `fileSize`、`fileExt`、`fileMime`、`image` 等规则及多文件数组。
-- **响应**：由 [`initearth/think-response`](https://github.com/initearth/think-response) 输出 `JsonResponse`，与宿主 API 格式一致。
+- **校验**：直接调用框架原生 `think\Validate`，支持 `fileSize`、`fileExt`、`fileMime`、`image` 等规则及多文件数组；默认启用扩展名白名单、文件头 MIME 嗅探与路径穿越防护。
+- **响应**：业务结果以 `UploadResult` 返回，默认由 [`initearth/think-response`](https://github.com/initearth/think-response) 适配为 `JsonResponse`。
 
 ## 环境要求
 
@@ -15,7 +15,7 @@
 | `topthink/framework` | `^8.1` |
 | `topthink/think-filesystem` | `^3.0` |
 | `initearth/think-response` | `^9.0` |
-| 内置云 SDK | `alibabacloud/oss-v2:^0.4`、`qcloud/cos-sdk-v5:^2.6`、`initearth/qiniu-php-sdk:dev-main` |
+| 内置云 SDK | `alibabacloud/oss-v2:^0.4`、`qcloud/cos-sdk-v5:^2.6.17`、`initearth/qiniu-php-sdk:^8.4` |
 
 ## 安装
 

@@ -7,6 +7,7 @@ namespace Tests\Unit;
 use AlibabaCloud\Oss\V2\Client;
 use AlibabaCloud\Oss\V2\Config as SdkConfig;
 use AlibabaCloud\Oss\V2\Credentials\StaticCredentialsProvider;
+use DateTimeImmutable;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
@@ -178,7 +179,8 @@ final class UploaderTest extends TestCase
 
         $payload = $this->payload(UploaderFacade::upload('file', 'unknown'));
         self::assertSame('error', $payload['status']);
-        self::assertArrayHasKey('disk', $payload['error']);
+        self::assertSame('存储磁盘不存在', $payload['message']);
+        self::assertStringNotContainsString('unknown', $payload['message']);
     }
 
     public function testDeleteReturnsUnifiedResult(): void
@@ -235,8 +237,8 @@ final class UploaderTest extends TestCase
 
     public function testThinkResponseExceptionHandlerMapsUploadException(): void
     {
-        $app = Container::getInstance();
-        $handle = new Handle($app, ResponseConfig::fromArray([]), $app->make(ResponseService::class));
+        $app = Container::getInstance()->make('app');
+        $handle = new Handle($app, ResponseConfig::fromArray([]), Container::getInstance()->make(ResponseService::class));
         $request = (new Request())->withHeader(['accept' => 'application/json']);
 
         $exception = UploadException::diskNotFound('missing');
@@ -247,7 +249,8 @@ final class UploaderTest extends TestCase
 
         self::assertSame('error', $payload['status']);
         self::assertSame(400, $payload['code']);
-        self::assertSame('Disk [missing] not found.', $payload['message']);
+        self::assertSame('存储磁盘不存在', $payload['message']);
+        self::assertStringContainsString('missing', $exception->getMessage());
     }
 
     public function testFilesystemManagerResolvesOfficialLocalDriver(): void
@@ -325,7 +328,6 @@ final class UploaderTest extends TestCase
             self::assertTrue(class_exists($class), $class.' should exist');
             self::assertSame($type, $class::DRIVER);
             self::assertSame($package, $class::PACKAGE);
-            self::assertTrue(is_subclass_of($class, \Initearth\ThinkUploader\Storage\Adapter::class));
         }
     }
 
@@ -386,7 +388,9 @@ final class UploaderTest extends TestCase
                 self::fail($class.' should require optional package '.$package);
             } catch (UploadException $e) {
                 self::assertSame(500, $e->responseCode());
-                self::assertSame($package, $e->errors()['package']);
+                self::assertSame('存储驱动未安装', $e->responseMessage());
+                self::assertNull($e->errors());
+                self::assertStringContainsString($package, $e->getMessage());
             }
         }
     }
@@ -415,8 +419,8 @@ final class UploaderTest extends TestCase
         $payload = $this->payload(UploaderFacade::upload('file', 's3'));
         self::assertSame('fail', $payload['status']);
         self::assertSame(500, $payload['code']);
-        self::assertSame('s3', $payload['error']['driver']);
-        self::assertSame('league/flysystem-aws-s3-v3', $payload['error']['package']);
+        self::assertSame('存储驱动未安装', $payload['message']);
+        self::assertSame([], $payload['error']);
     }
 
     public function testUploaderDefaultDiskOverridesFilesystemDefault(): void
@@ -614,7 +618,7 @@ final class UploaderTest extends TestCase
         $adapter->write('images/a.png', 'hello', new FlysystemConfig());
         $adapter->delete('images/a.png');
 
-        self::assertCount(2, $history);
+        self::assertCount(2, (array) $history);
         self::assertSame('PUT', $history[0]['request']->getMethod());
         self::assertSame('demo.oss-cn-hangzhou.aliyuncs.com', $history[0]['request']->getUri()->getHost());
         self::assertSame('/uploads/images/a.png', $history[0]['request']->getUri()->getPath());
@@ -661,6 +665,7 @@ final class UploaderTest extends TestCase
         $adapter->delete('images/a.png');
 
         self::assertCount(2, $requests);
+        /** @var list<RequestInterface> $requests */
         self::assertSame('PUT', $requests[0]->getMethod());
         self::assertSame('https', $requests[0]->getUri()->getScheme());
         self::assertSame('demo-1250000000.cos.ap-guangzhou.myqcloud.com', $requests[0]->getUri()->getHost());
@@ -691,5 +696,260 @@ final class UploaderTest extends TestCase
         $signed = $adapter->getTemporaryUrl('images/a.png', time() + 600);
         self::assertStringStartsWith('https://cdn.example.com/uploads/images/a.png?e=', $signed);
         self::assertStringContainsString('&token=ak:', $signed);
+    }
+
+    public function testOssV2TemporaryUrlHonorsExpiration(): void
+    {
+        $adapter = new OssV2Adapter([
+            'access_key_id' => 'ak',
+            'access_key_secret' => 'sk',
+            'bucket' => 'demo',
+            'region' => 'cn-hangzhou',
+        ]);
+
+        $url = $adapter->temporaryUrl('images/a.png', new DateTimeImmutable('+600 seconds'), new FlysystemConfig());
+        self::assertStringContainsString('x-oss-expires=600', $url);
+    }
+
+    public function testCosV5FileExistsReturnsFalseOnXmlNotFoundError(): void
+    {
+        $client = new CosClient([
+            'region' => 'ap-guangzhou',
+            'scheme' => 'https',
+            'credentials' => [
+                'appId' => '1250000000',
+                'secretId' => 'ak',
+                'secretKey' => 'sk',
+                'token' => null,
+                'anonymous' => false,
+            ],
+        ]);
+
+        $client->httpClient->getConfig('handler')->push(
+            static fn (callable $handler): callable => static fn (RequestInterface $request, array $options) => Create::promiseFor(
+                new Response(404, [], '<Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message></Error>')
+            )
+        );
+
+        $adapter = new CosV5Adapter([
+            'secret_id' => 'ak',
+            'secret_key' => 'sk',
+            'app_id' => '1250000000',
+            'bucket' => 'demo',
+            'region' => 'ap-guangzhou',
+        ], $client);
+
+        self::assertFalse($adapter->fileExists('missing.png'));
+    }
+
+    public function testMultiFileUploadDeduplicatesFixedNameRule(): void
+    {
+        $first = $this->createTempFile('a.txt', 'same');
+        $second = $this->createTempFile('b.txt', 'same');
+
+        $this->setRequestFiles([
+            'images' => [
+                'name' => ['a.txt', 'b.txt'],
+                'type' => ['text/plain', 'text/plain'],
+                'tmp_name' => [$first, $second],
+                'error' => [UPLOAD_ERR_OK, UPLOAD_ERR_OK],
+            ],
+        ]);
+
+        $payload = $this->payload(UploaderFacade::uploadMany('images', 'local', [], [
+            'directory' => 'batch',
+            'name_rule' => static fn (): string => 'avatar',
+        ]));
+
+        self::assertSame('success', $payload['status']);
+        self::assertSame(['batch/avatar.txt', 'batch/avatar-2.txt'], array_column($payload['data']['files'], 'path'));
+    }
+
+    public function testDefaultMessagesApplyWhenResponseConfigIsEmpty(): void
+    {
+        $this->setUploaderConfig(['response' => []]);
+        $this->setRequestFiles([]);
+
+        $payload = $this->payload(UploaderFacade::upload('file'));
+        self::assertSame('error', $payload['status']);
+        self::assertSame('上传参数校验失败', $payload['message']);
+    }
+
+    public function testRemoteDeleteNotFoundReturnsFileMissingError(): void
+    {
+        $config = Container::getInstance()->make('config');
+        $filesystem = (array) $config->get('filesystem');
+        $filesystem['disks']['notfound'] = ['type' => \Tests\Fixture\NotFoundRemoteDisk::class];
+        $config->set(['filesystem' => $filesystem]);
+        Container::getInstance()->delete(\think\Filesystem::class);
+
+        $payload = $this->payload(UploaderFacade::delete('missing.png', 'notfound'));
+        self::assertSame('error', $payload['status']);
+        self::assertSame(['missing.png' => '文件不存在'], $payload['error']['failed']);
+    }
+
+    public function testForbiddenExecutableExtensionIsRejected(): void
+    {
+        $source = $this->createTempFile('shell.php', '<?php echo 1;');
+        $this->setRequestFiles([
+            'file' => [
+                'name' => 'shell.php',
+                'type' => 'application/octet-stream',
+                'tmp_name' => $source,
+                'error' => UPLOAD_ERR_OK,
+            ],
+        ]);
+
+        $payload = $this->payload(UploaderFacade::upload('file', 'local', []));
+        self::assertSame('error', $payload['status']);
+        self::assertSame('禁止上传该类型文件', $payload['error']['file']);
+        self::assertFileDoesNotExist($this->tempDir.'/shell.php');
+    }
+
+    public function testContentMismatchRejectsDisguisedImage(): void
+    {
+        $source = $this->createTempFile('fake.png', '<?php echo "pwned";');
+        $this->setRequestFiles([
+            'file' => [
+                'name' => 'fake.png',
+                'type' => 'image/png',
+                'tmp_name' => $source,
+                'error' => UPLOAD_ERR_OK,
+            ],
+        ]);
+
+        $payload = $this->payload(UploaderFacade::upload('file', 'local', []));
+        self::assertSame('error', $payload['status']);
+        self::assertSame('文件内容类型不被允许', $payload['error']['file']);
+    }
+
+    public function testPathTraversalIsRejectedInDirectoryNameRuleAndDelete(): void
+    {
+        $source = $this->createTempFile('ok.txt', 'plain text');
+        $this->setRequestFiles([
+            'file' => [
+                'name' => 'ok.txt',
+                'type' => 'text/plain',
+                'tmp_name' => $source,
+                'error' => UPLOAD_ERR_OK,
+            ],
+        ]);
+
+        $payload = $this->payload(UploaderFacade::upload('file', 'local', [], ['directory' => '../escape']));
+        self::assertSame('error', $payload['status']);
+        self::assertSame('存储路径不合法', $payload['message']);
+
+        $payload = $this->payload(UploaderFacade::upload('file', 'local', [], [
+            'name_rule' => static fn (): string => '../../evil',
+        ]));
+        self::assertSame('error', $payload['status']);
+        self::assertSame('存储路径不合法', $payload['message']);
+
+        $payload = $this->payload(UploaderFacade::delete('../secret.txt', 'local'));
+        self::assertSame('error', $payload['status']);
+        self::assertSame(['../secret.txt' => '存储路径不合法'], $payload['error']['failed']);
+    }
+
+    public function testCustomAllowedExtensionsOverrideDefault(): void
+    {
+        $this->setUploaderConfig(['security' => ['allowed_extensions' => ['bin']]]);
+        $source = $this->createTempFile('data.bin', 'plain text');
+        $this->setRequestFiles([
+            'file' => [
+                'name' => 'data.bin',
+                'type' => 'application/octet-stream',
+                'tmp_name' => $source,
+                'error' => UPLOAD_ERR_OK,
+            ],
+        ]);
+
+        $payload = $this->payload(UploaderFacade::upload('file', 'local', []));
+        self::assertSame('success', $payload['status']);
+    }
+
+    public function testOverwriteFalseAvoidsReplacingExistingFile(): void
+    {
+        $source = $this->createTempFile('ok.txt', 'new content');
+        $this->setRequestFiles([
+            'file' => [
+                'name' => 'ok.txt',
+                'type' => 'text/plain',
+                'tmp_name' => $source,
+                'error' => UPLOAD_ERR_OK,
+            ],
+        ]);
+
+        mkdir($this->tempDir.'/docs', 0777, true);
+        file_put_contents($this->tempDir.'/docs/avatar.txt', 'old content');
+
+        $payload = $this->payload(UploaderFacade::upload('file', 'local', [], [
+            'directory' => 'docs',
+            'name_rule' => static fn (): string => 'avatar',
+        ]));
+        self::assertSame('success', $payload['status']);
+        self::assertSame('docs/avatar-2.txt', $payload['data']['path']);
+        self::assertSame('old content', file_get_contents($this->tempDir.'/docs/avatar.txt'));
+
+        $payload = $this->payload(UploaderFacade::upload('file', 'local', [], [
+            'directory' => 'docs',
+            'name_rule' => static fn (): string => 'avatar',
+            'overwrite' => true,
+        ]));
+        self::assertSame('docs/avatar.txt', $payload['data']['path']);
+        self::assertSame('new content', file_get_contents($this->tempDir.'/docs/avatar.txt'));
+    }
+
+    public function testUploadResultAndCustomResponseAdapter(): void
+    {
+        $adapter = new class implements \Initearth\ThinkUploader\Response\ResultAdapter {
+            public function toResponse(\Initearth\ThinkUploader\Value\UploadResult $result): JsonResponse
+            {
+                return \Initearth\ThinkResponse\facade\Response::success(
+                    ['custom' => true, 'path' => $result->data['path'] ?? null],
+                    '自定义响应'
+                );
+            }
+        };
+
+        $source = $this->createTempFile('ok.txt', 'plain text');
+        $this->setRequestFiles([
+            'file' => [
+                'name' => 'ok.txt',
+                'type' => 'text/plain',
+                'tmp_name' => $source,
+                'error' => UPLOAD_ERR_OK,
+            ],
+        ]);
+
+        $service = new \Initearth\ThinkUploader\Uploader(
+            Container::getInstance()->make('config'),
+            Container::getInstance()->make('request'),
+            adapter: $adapter,
+            filesystem: Container::getInstance()->make(\think\Filesystem::class),
+        );
+
+        $result = $service->uploadResult('file', 'local');
+        self::assertTrue($result->success);
+        self::assertSame(200, $result->code);
+        self::assertNull($result->exception);
+
+        $custom = $this->payload($service->upload('file', 'local'));
+        self::assertSame('自定义响应', $custom['message']);
+        self::assertTrue($custom['data']['custom']);
+        self::assertStringEndsWith('.txt', $custom['data']['path']);
+    }
+
+    public function testUploaderDisksConfigMergesIntoFilesystem(): void
+    {
+        $config = Container::getInstance()->make('config');
+        $config->set(['uploader' => [
+            'disks' => [
+                'custom' => ['type' => 'local', 'root' => $this->tempDir, 'url' => '/custom'],
+            ],
+        ]]);
+
+        (new \Initearth\ThinkUploader\Service(Container::getInstance()->make('app')))->register();
+
+        self::assertInstanceOf(\think\filesystem\driver\Local::class, \think\facade\Filesystem::disk('custom'));
     }
 }

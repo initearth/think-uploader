@@ -11,13 +11,14 @@ use AlibabaCloud\Oss\V2\Exception\OperationException;
 use AlibabaCloud\Oss\V2\Exception\ServiceException;
 use AlibabaCloud\Oss\V2\Models;
 use AlibabaCloud\Oss\V2\Utils;
+use DateTime;
 use DateTimeInterface;
+use Initearth\ThinkUploader\Storage\MetadataProvider;
+use Initearth\ThinkUploader\Storage\ObjectStorageAdapter;
 use InvalidArgumentException;
 use League\Flysystem\Config;
 use League\Flysystem\DirectoryAttributes;
 use League\Flysystem\FileAttributes;
-use League\Flysystem\FilesystemAdapter;
-use League\Flysystem\PathPrefixer;
 use League\Flysystem\UnableToCheckDirectoryExistence;
 use League\Flysystem\UnableToCheckFileExistence;
 use League\Flysystem\UnableToCopyFile;
@@ -31,8 +32,6 @@ use League\Flysystem\UnableToReadFile;
 use League\Flysystem\UnableToRetrieveMetadata;
 use League\Flysystem\UnableToSetVisibility;
 use League\Flysystem\UnableToWriteFile;
-use League\Flysystem\UrlGeneration\PublicUrlGenerator;
-use League\Flysystem\UrlGeneration\TemporaryUrlGenerator;
 use League\Flysystem\Visibility;
 use Psr\Http\Message\StreamInterface;
 use Throwable;
@@ -40,13 +39,11 @@ use Throwable;
 /**
  * 基于 alibabacloud/oss-v2 原生 SDK 的 Flysystem 适配器。
  */
-final class OssV2Adapter implements FilesystemAdapter, PublicUrlGenerator, TemporaryUrlGenerator
+final class OssV2Adapter extends ObjectStorageAdapter implements MetadataProvider
 {
     private readonly string $bucket;
 
     private readonly string $region;
-
-    private readonly PathPrefixer $prefixer;
 
     private readonly Client $client;
 
@@ -59,7 +56,7 @@ final class OssV2Adapter implements FilesystemAdapter, PublicUrlGenerator, Tempo
         $this->config = self::normalizeConfig($config);
         $this->bucket = (string) $this->config['bucket'];
         $this->region = (string) $this->config['region'];
-        $this->prefixer = new PathPrefixer((string) $this->config['prefix']);
+        $this->initObjectStorage($this->config);
         $this->client = $client ?? new Client(self::buildSdkConfig($this->config));
     }
 
@@ -171,8 +168,28 @@ final class OssV2Adapter implements FilesystemAdapter, PublicUrlGenerator, Tempo
     public function deleteDirectory(string $path): void
     {
         try {
+            $batch = [];
             foreach ($this->listAllObjects($this->prefixer->prefixDirectoryPath($path)) as $key) {
-                $this->client->deleteObject(new Models\DeleteObjectRequest($this->bucket, $key));
+                $batch[] = new Models\DeleteObject($key);
+
+                if (count($batch) >= 1000) {
+                    $this->client->deleteMultipleObjects(new Models\DeleteMultipleObjectsRequest(
+                        $this->bucket,
+                        $batch,
+                        null,
+                        false
+                    ));
+                    $batch = [];
+                }
+            }
+
+            if ($batch !== []) {
+                $this->client->deleteMultipleObjects(new Models\DeleteMultipleObjectsRequest(
+                    $this->bucket,
+                    $batch,
+                    null,
+                    false
+                ));
             }
         } catch (Throwable $exception) {
             throw UnableToDeleteDirectory::atLocation($path, $exception->getMessage(), $exception);
@@ -340,7 +357,9 @@ final class OssV2Adapter implements FilesystemAdapter, PublicUrlGenerator, Tempo
     {
         try {
             $request = new Models\GetObjectRequest($this->bucket, $this->prefixedPath($path));
-            $result = $this->client->presign($request, ['expiration' => $expiresAt]);
+            // SDK 只识别 DateTime，DateTimeImmutable 会被静默忽略并回退默认 15 分钟
+            $expiration = $expiresAt instanceof DateTime ? $expiresAt : DateTime::createFromInterface($expiresAt);
+            $result = $this->client->presign($request, ['expiration' => $expiration]);
 
             if (! is_string($result->url) || $result->url === '') {
                 throw new UnableToGenerateTemporaryUrl('OSS presign did not return a URL.', $path);
@@ -399,6 +418,12 @@ final class OssV2Adapter implements FilesystemAdapter, PublicUrlGenerator, Tempo
         }
     }
 
+    #[\Override]
+    public function metadata(string $path): FileAttributes
+    {
+        return $this->fetchMetadata($path);
+    }
+
     private function fetchMetadata(string $path): FileAttributes
     {
         try {
@@ -439,23 +464,14 @@ final class OssV2Adapter implements FilesystemAdapter, PublicUrlGenerator, Tempo
         } while ($continuationToken !== null);
     }
 
-    private function prefixedPath(string $path): string
-    {
-        return $this->prefixer->prefixPath($path);
-    }
-
     private function buildPublicUrl(string $path): string
     {
-        $key = $this->encodeObjectKey($this->prefixedPath($path));
-        $schema = $this->schema();
+        $key = self::encodeKey($this->prefixedPath($path));
+        $schema = $this->scheme;
 
         $domain = $this->publicDomain();
         if ($domain !== null) {
-            $domain = rtrim($domain, '/');
-
-            return str_starts_with($domain, 'http://') || str_starts_with($domain, 'https://')
-                ? $domain.'/'.$key
-                : sprintf('%s://%s/%s', $schema, $domain, $key);
+            return $this->concatDomainUrl($domain, $key);
         }
 
         $host = $this->endpointHost();
@@ -469,16 +485,6 @@ final class OssV2Adapter implements FilesystemAdapter, PublicUrlGenerator, Tempo
         }
 
         return sprintf('%s://%s.%s/%s', $schema, rawurlencode($this->bucket), $host, $key);
-    }
-
-    private function encodeObjectKey(string $key): string
-    {
-        $segments = array_map(
-            rawurlencode(...),
-            array_filter(explode('/', $key), static fn (string $segment): bool => $segment !== '')
-        );
-
-        return implode('/', $segments);
     }
 
     private function publicDomain(): ?string
@@ -503,13 +509,6 @@ final class OssV2Adapter implements FilesystemAdapter, PublicUrlGenerator, Tempo
         $suffix = ((bool) $this->config['internal']) ? '-internal' : '';
 
         return sprintf('oss-%s%s.aliyuncs.com', $this->region, $suffix);
-    }
-
-    private function schema(): string
-    {
-        $schema = (string) $this->config['schema'];
-
-        return in_array($schema, ['http', 'https'], true) ? $schema : 'https';
     }
 
     private function normalizeVisibility(string $visibility): string

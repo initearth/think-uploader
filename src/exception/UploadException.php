@@ -31,16 +31,21 @@ class UploadException extends RuntimeException implements ResponsiveException
 
     public static function diskNotFound(string $disk): self
     {
-        $message = sprintf('Disk [%s] not found.', $disk);
-
-        return new self($message, 400, $message, ['disk' => $message]);
+        return new self(sprintf('Disk [%s] not found.', $disk), 400, '存储磁盘不存在');
     }
 
     public static function missingDriverPackage(string $driver, string $package): self
     {
         $message = sprintf('磁盘驱动 [%s] 需要安装依赖包：composer require %s', $driver, $package);
 
-        return new self($message, 500, '存储驱动未安装', ['driver' => $driver, 'package' => $package]);
+        return new self($message, 500, '存储驱动未安装');
+    }
+
+    public static function invalidPath(string $context): self
+    {
+        $message = sprintf('Invalid storage path in [%s].', $context);
+
+        return new self($message, 400, '存储路径不合法', [$context => '路径包含非法字符或越界跳转']);
     }
 
     /** @param list<string> $keys */
@@ -73,7 +78,7 @@ class UploadException extends RuntimeException implements ResponsiveException
     #[\Override]
     public function responseMessage(): ?string
     {
-        return $this->responseMessage ?? $this->getMessage();
+        return $this->responseMessage;
     }
 
     public function errors(): mixed

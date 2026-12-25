@@ -34,6 +34,11 @@ $app->instance('lang', $lang);
 
 $app->instance('request', new Request());
 
+\think\Validate::maker(static function (\think\Validate $validate) use ($app): void {
+    $validate->setLang($app->lang);
+    $validate->setRequest($app->request);
+});
+
 $app->instance(EnumLabeler::class, new NullEnumLabeler());
 (new ResponseService($app))->register();
 (new UploaderService($app))->register();

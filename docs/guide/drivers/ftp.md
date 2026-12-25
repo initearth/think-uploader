@@ -67,6 +67,6 @@ return Uploader::delete('images/20261225/abc.png', 'ftp');
 
 ## 注意事项
 
-- 未安装依赖时实例化驱动会抛出 `UploadException`，`Uploader` 返回 `error.driver=ftp`、`error.package=league/flysystem-ftp`。
+- 未安装依赖时实例化驱动会抛出 `UploadException`，`Uploader` 返回 `status: fail`、`message: 存储驱动未安装`；`league/flysystem-ftp` 提示仅写入日志。
 - FTP 为明文协议（除非启用 `ssl`），生产环境建议优先使用 [SFTP](./sftp) 或云对象存储。
 - 确保 FTP 账号对 `root` 目录有读写及删除权限，且目录已存在。

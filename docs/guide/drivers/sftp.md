@@ -78,6 +78,6 @@ return Uploader::delete('images/20261225/abc.png', 'sftp');
 
 ## 注意事项
 
-- 未安装依赖时实例化驱动会抛出 `UploadException`，`Uploader` 返回 `error.driver=sftp`、`error.package=league/flysystem-sftp-v3`。
+- 未安装依赖时实例化驱动会抛出 `UploadException`，`Uploader` 返回 `status: fail`、`message: 存储驱动未安装`；`league/flysystem-sftp-v3` 提示仅写入日志。
 - 建议通过环境变量注入私钥内容，避免将私钥文件提交到代码仓库。
 - `permissions` 用于设置新建文件/目录的 Unix 权限，需与 Web 服务器运行用户配合，保证公开可读。

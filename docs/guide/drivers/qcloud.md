@@ -8,7 +8,7 @@
 
 ```bash
 # 已随 initearth/think-uploader 安装
-composer require qcloud/cos-sdk-v5:^2.6
+composer require qcloud/cos-sdk-v5:^2.6.17
 ```
 
 ## 配置

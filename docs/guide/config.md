@@ -1,6 +1,6 @@
 # 配置
 
-本包只引入一份上传配置 `config/uploader.php`；磁盘配置完全沿用官方 `config/filesystem.php`。
+上传策略统一在 `config/uploader.php` 中声明；磁盘可继续写在官方 `config/filesystem.php`，也可通过 `uploader.disks` 直接声明（服务注册时合并到 `filesystem.disks`）。
 
 ## 1. 磁盘配置：`config/filesystem.php`
 
@@ -31,12 +31,22 @@ return [
 <?php
 
 return [
-    // 默认磁盘名，对应 config/filesystem.php 的 disks.*；优先于 filesystem.default
+    // 默认磁盘名；优先于 filesystem.default
     'default' => 'initearth',
 
+    // 可选：在此声明磁盘，服务注册时合并到 filesystem.disks
+    'disks' => [],
+
     // 是否从存储服务二次校验 size/mime
-    // false 时直接取本地 UploadedFile 元信息，避免额外的远程 HEAD 请求
+    // false 时直接取本地 UploadedFile 元信息，避免额外的远程请求
     'verify_remote_meta' => false,
+
+    // 上传安全策略（默认开启白名单、可执行后缀拦截与文件头嗅探）
+    'security' => [
+        'allowed_extensions' => [],    // 留空使用 FileInspector 内置白名单
+        'forbid_executable' => true,
+        'sniff_magic' => true,
+    ],
 
     // ThinkPHP 原生文件验证规则，留空表示不校验
     'rules' => [
@@ -65,7 +75,7 @@ return [
 
 ### 验证规则
 
-`rules` 与 `Uploader::upload()` 的 `$rules` 参数均直接传给 ThinkPHP `validate()`，支持数组或字符串写法：
+`rules` 与 `Uploader::upload()` 的 `$rules` 参数均直接传给 `think\Validate`，支持数组或字符串写法：
 
 | 规则 | 说明 | 示例 |
 | --- | --- | --- |
@@ -84,6 +94,16 @@ return [
 
 - `success_message` / `error_message` / `fail_message`：对应成功、校验失败、存储失败的 `message`；
 - `include_url`：是否包含 `url`；生成失败时降级为 `null` 并记录日志；
-- `include_meta`：是否包含 `size`、`mime`；默认取本地元信息，设置 `verify_remote_meta => true` 后改为从存储服务二次校验（失败时回退本地元信息）。
+- `include_meta`：是否包含 `size`、`mime`；默认取本地元信息，设置 `verify_remote_meta => true` 后改为从存储服务二次校验（内置云适配器通过单次元数据请求取回 size/mime，失败时回退本地元信息）。
+
+### 安全策略
+
+`security` 节点在原生校验之后独立生效，不依赖 `$rules` 是否为空：
+
+- `allowed_extensions`：留空时使用内置白名单（常见图片、文档、压缩包、音视频），不含 `php`、`phtml`、`sh`、`html`、`svg`、`js` 等脚本/可执行后缀；设置后仅允许列表内扩展名。
+- `forbid_executable`：始终拒绝高危后缀，即使被加入白名单。
+- `sniff_magic`：使用 `fileinfo` 嗅探真实 MIME，拒绝扩展名与内容类型不符、或内容命中脚本/HTML/可执行 MIME 的文件。
+
+`directory`、`name_rule` 返回值与 `delete()` 路径均经过 `StoragePath` 校验，拒绝 `..`、绝对路径、控制字符与空字节。
 
 响应结构详见 [统一响应](/guide/response)。

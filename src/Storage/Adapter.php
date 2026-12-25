@@ -35,6 +35,11 @@ abstract class Adapter extends ThinkDriver
         return parent::createFilesystem($adapter);
     }
 
+    public function objectAdapter(): ?FilesystemAdapter
+    {
+        return $this->adapter;
+    }
+
     protected function requireAdapter(string $class): void
     {
         if (!class_exists($class)) {

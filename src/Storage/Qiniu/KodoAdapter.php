@@ -9,8 +9,6 @@ use InvalidArgumentException;
 use League\Flysystem\Config;
 use League\Flysystem\DirectoryAttributes;
 use League\Flysystem\FileAttributes;
-use League\Flysystem\FilesystemAdapter;
-use League\Flysystem\PathPrefixer;
 use League\Flysystem\UnableToCheckFileExistence;
 use League\Flysystem\UnableToCopyFile;
 use League\Flysystem\UnableToDeleteDirectory;
@@ -23,20 +21,23 @@ use League\Flysystem\UnableToReadFile;
 use League\Flysystem\UnableToRetrieveMetadata;
 use League\Flysystem\UnableToSetVisibility;
 use League\Flysystem\UnableToWriteFile;
-use League\Flysystem\UrlGeneration\PublicUrlGenerator;
-use League\Flysystem\UrlGeneration\TemporaryUrlGenerator;
+use Initearth\ThinkUploader\Storage\MetadataProvider;
+use Initearth\ThinkUploader\Storage\ObjectStorageAdapter;
 use Qiniu\Auth;
 use Qiniu\Cdn\CdnManager;
 use Qiniu\Config as QiniuConfig;
+use Qiniu\Http\Client as QiniuHttpClient;
 use Qiniu\Http\Error;
 use Qiniu\Storage\BucketManager;
+use Qiniu\Storage\ResumeUploader;
 use Qiniu\Storage\UploadManager;
+use RuntimeException;
 use Throwable;
 
 /**
  * 基于 initearth/qiniu-php-sdk 原生 SDK 的 Flysystem 适配器。
  */
-final class KodoAdapter implements FilesystemAdapter, PublicUrlGenerator, TemporaryUrlGenerator
+final class KodoAdapter extends ObjectStorageAdapter implements MetadataProvider
 {
     private readonly string $accessKey;
 
@@ -45,10 +46,6 @@ final class KodoAdapter implements FilesystemAdapter, PublicUrlGenerator, Tempor
     private readonly string $bucket;
 
     private readonly string $domain;
-
-    private readonly string $scheme;
-
-    private readonly PathPrefixer $prefixer;
 
     private readonly int $tokenExpires;
 
@@ -71,8 +68,7 @@ final class KodoAdapter implements FilesystemAdapter, PublicUrlGenerator, Tempor
         $this->secretKey = $config['secret_key'];
         $this->bucket = $config['bucket'];
         $this->domain = $config['domain'];
-        $this->scheme = self::resolveScheme($config);
-        $this->prefixer = new PathPrefixer(is_string($config['prefix'] ?? null) ? $config['prefix'] : '');
+        $this->initObjectStorage($config);
         $this->tokenExpires = max(1, (int) ($config['token_expires'] ?? 3600));
     }
 
@@ -103,47 +99,93 @@ final class KodoAdapter implements FilesystemAdapter, PublicUrlGenerator, Tempor
     #[\Override]
     public function writeStream(string $path, $contents, Config $config): void
     {
-        $data = '';
-        while (! feof($contents)) {
-            $chunk = fread($contents, 8192);
-            if ($chunk === false) {
-                throw UnableToWriteFile::atLocation($path, 'Could not read upload stream.');
-            }
-            $data .= $chunk;
+        if (! is_resource($contents)) {
+            throw UnableToWriteFile::atLocation($path, 'Expected a readable stream resource.');
         }
 
-        $this->upload($path, $data, $config);
+        $meta = stream_get_meta_data($contents);
+        $stat = fstat($contents);
+        $size = is_array($stat) ? (int) $stat['size'] : 0;
+
+        if ($meta['seekable'] === true && $size > QiniuConfig::BLOCK_SIZE) {
+            $this->uploadStreamDirect($path, $contents, $size, $config);
+
+            return;
+        }
+
+        $tmp = tempnam(sys_get_temp_dir(), 'think-uploader-');
+        if ($tmp === false) {
+            throw UnableToWriteFile::atLocation($path, 'Could not create temporary file.');
+        }
+
+        try {
+            $target = fopen($tmp, 'wb');
+            if (! is_resource($target)) {
+                throw UnableToWriteFile::atLocation($path, 'Could not open temporary file.');
+            }
+
+            while (! feof($contents)) {
+                $chunk = fread($contents, 8192);
+                if ($chunk === false) {
+                    fclose($target);
+
+                    throw UnableToWriteFile::atLocation($path, 'Could not read upload stream.');
+                }
+                if (fwrite($target, $chunk) === false) {
+                    fclose($target);
+
+                    throw UnableToWriteFile::atLocation($path, 'Could not write temporary file.');
+                }
+            }
+            fclose($target);
+
+            $this->uploadFile($path, $tmp, $config);
+        } finally {
+            @unlink($tmp);
+        }
     }
 
     #[\Override]
     public function read(string $path): string
     {
-        try {
-            $result = @file_get_contents($this->privateDownloadUrl($path));
-        } catch (Throwable $exception) {
-            throw UnableToReadFile::fromLocation($path, $exception->getMessage(), $exception);
-        }
+        $response = $this->download($path);
 
-        if ($result === false) {
-            throw UnableToReadFile::fromLocation($path);
-        }
-
-        return $result;
+        return is_string($response->body()) ? $response->body() : '';
     }
 
     #[\Override]
     public function readStream(string $path)
     {
-        if (! ini_get('allow_url_fopen')) {
-            throw UnableToReadFile::fromLocation($path, 'allow_url_fopen is disabled.');
+        $response = $this->download($path);
+        $stream = fopen('php://temp', 'r+');
+        if (! is_resource($stream)) {
+            throw UnableToReadFile::fromLocation($path, 'Could not create temporary stream.');
         }
 
-        $stream = @fopen($this->privateDownloadUrl($path), 'r');
-        if (! is_resource($stream)) {
-            throw UnableToReadFile::fromLocation($path);
+        $body = $response->body();
+        if (is_string($body) && $body !== '') {
+            fwrite($stream, $body);
         }
+        rewind($stream);
 
         return $stream;
+    }
+
+    private function download(string $path): \Qiniu\Http\Response
+    {
+        try {
+            $response = QiniuHttpClient::get($this->privateDownloadUrl($path));
+        } catch (Throwable $exception) {
+            throw UnableToReadFile::fromLocation($path, $exception->getMessage(), $exception);
+        }
+
+        if (!$response->ok()) {
+            $reason = (string) ($response->error ?? 'HTTP '.$response->statusCode);
+            $previous = new RuntimeException($reason, (int) $response->statusCode);
+            throw UnableToReadFile::fromLocation($path, $reason, $previous);
+        }
+
+        return $response;
     }
 
     #[\Override]
@@ -156,7 +198,11 @@ final class KodoAdapter implements FilesystemAdapter, PublicUrlGenerator, Tempor
         }
 
         if ($error instanceof Error) {
-            throw UnableToDeleteFile::atLocation($path, $error->message());
+            throw UnableToDeleteFile::atLocation(
+                $path,
+                $error->message(),
+                new \RuntimeException($error->message(), $error->code())
+            );
         }
     }
 
@@ -173,14 +219,26 @@ final class KodoAdapter implements FilesystemAdapter, PublicUrlGenerator, Tempor
                     throw UnableToDeleteDirectory::atLocation($path, $error->message());
                 }
 
+                $operations = [];
                 foreach (self::normalizeList($result['items'] ?? []) as $item) {
-                    if (! is_array($item) || ! isset($item['key']) || ! is_string($item['key'])) {
-                        continue;
+                    if (is_array($item) && isset($item['key']) && is_string($item['key'])) {
+                        $operations[] = 'delete/'.\Qiniu\entry($this->bucket, $item['key']);
+                    }
+                }
+
+                foreach (array_chunk($operations, 1000) as $chunk) {
+                    [$batchResult, $batchError] = $this->bucketManager()->batch($chunk);
+                    if ($batchError instanceof Error) {
+                        throw UnableToDeleteDirectory::atLocation($path, $batchError->message());
                     }
 
-                    [, $deleteError] = $this->bucketManager()->delete($this->bucket, $item['key']);
-                    if ($deleteError instanceof Error) {
-                        throw UnableToDeleteDirectory::atLocation($path, $deleteError->message());
+                    foreach (self::normalizeList($batchResult) as $entry) {
+                        if (is_array($entry) && isset($entry['code']) && (int) $entry['code'] !== 200) {
+                            throw UnableToDeleteDirectory::atLocation(
+                                $path,
+                                is_string($entry['desc'] ?? null) ? $entry['desc'] : '批量删除失败'
+                            );
+                        }
                     }
                 }
 
@@ -417,14 +475,13 @@ final class KodoAdapter implements FilesystemAdapter, PublicUrlGenerator, Tempor
 
         try {
             $token = $this->auth()->uploadToken($this->bucket, $key, $this->tokenExpires);
-            $mime = $config->get('mimetype') ?? $config->get('mime') ?? 'application/octet-stream';
 
             [, $error] = $this->uploadManager()->put(
                 $token,
                 $key,
                 $body,
                 null,
-                is_string($mime) && $mime !== '' ? $mime : 'application/octet-stream',
+                self::resolveMimeType($config),
                 $key
             );
         } catch (Throwable $exception) {
@@ -434,6 +491,67 @@ final class KodoAdapter implements FilesystemAdapter, PublicUrlGenerator, Tempor
         if ($error instanceof Error) {
             throw UnableToWriteFile::atLocation($path, $error->message());
         }
+    }
+
+    /** 可寻址的大流直接交由 SDK 分片读取，避免先落盘到临时文件造成双重 IO
+     * @param resource $contents
+     */
+    private function uploadStreamDirect(string $path, $contents, int $size, Config $config): void
+    {
+        $key = $this->prefixedPath($path);
+
+        try {
+            $token = $this->auth()->uploadToken($this->bucket, $key, $this->tokenExpires);
+            $uploader = new ResumeUploader(
+                $token,
+                $key,
+                $contents,
+                $size,
+                [],
+                self::resolveMimeType($config),
+                self::buildQiniuConfig()
+            );
+            [, $error] = $uploader->upload($key);
+        } catch (Throwable $exception) {
+            throw UnableToWriteFile::atLocation($path, $exception->getMessage(), $exception);
+        }
+
+        if ($error instanceof Error) {
+            throw UnableToWriteFile::atLocation($path, $error->message());
+        }
+    }
+
+    private function uploadFile(string $path, string $filePath, Config $config): void
+    {
+        $key = $this->prefixedPath($path);
+
+        try {
+            $token = $this->auth()->uploadToken($this->bucket, $key, $this->tokenExpires);
+
+            // SDK 的 PHPDoc 将 $mime 误标为 boolean 且返回值误标为关联数组，实际返回 [ret, error]
+            $response = $this->uploadManager()->putFile(
+                $token,
+                $key,
+                $filePath,
+                null,
+                /** @phpstan-ignore argument.type */
+                self::resolveMimeType($config)
+            );
+            /** @var array{0: array<string, mixed>|null, 1: Error|null} $response */
+            $error = $response[1] ?? null;
+        } catch (Throwable $exception) {
+            throw UnableToWriteFile::atLocation($path, $exception->getMessage(), $exception);
+        }
+
+        if ($error instanceof Error) {
+            throw UnableToWriteFile::atLocation($path, $error->message());
+        }
+    }
+
+    #[\Override]
+    public function metadata(string $path): FileAttributes
+    {
+        return $this->fetchMetadata($path);
     }
 
     private function fetchMetadata(string $path): FileAttributes
@@ -464,40 +582,4 @@ final class KodoAdapter implements FilesystemAdapter, PublicUrlGenerator, Tempor
         return new QiniuConfig();
     }
 
-    private function prefixedPath(string $path): string
-    {
-        return $this->prefixer->prefixPath($path);
-    }
-
-    private function encodeKey(string $key): string
-    {
-        $segments = array_map(
-            rawurlencode(...),
-            array_filter(explode('/', $key), static fn (string $segment): bool => $segment !== '')
-        );
-
-        return implode('/', $segments);
-    }
-
-    /** @param array<string, mixed> $config */
-    private static function resolveScheme(array $config): string
-    {
-        if (array_key_exists('use_https', $config)) {
-            return $config['use_https'] ? 'https' : 'http';
-        }
-
-        $scheme = strtolower((string) ($config['scheme'] ?? 'https'));
-
-        return in_array($scheme, ['http', 'https'], true) ? $scheme : 'https';
-    }
-
-    /** @return list<mixed> */
-    private static function normalizeList(mixed $value): array
-    {
-        if (! is_array($value)) {
-            return [];
-        }
-
-        return array_is_list($value) ? $value : [$value];
-    }
 }

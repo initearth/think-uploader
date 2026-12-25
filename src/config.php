@@ -5,11 +5,22 @@ declare(strict_types=1);
 // 由 `php think vendor:publish` 发布到宿主项目的 config/uploader.php。
 // 磁盘配置（root / url / type）沿用官方 config/filesystem.php。
 return [
-    // 默认磁盘名称，对应 config/filesystem.php 中的 disks.*，优先于 filesystem.default
+    // 默认磁盘名称，优先于 filesystem.default
     'default' => 'initearth',
+
+    // 可选：在此统一声明磁盘，服务注册时合并到 filesystem.disks；留空则沿用 config/filesystem.php
+    'disks' => [],
 
     // 是否从存储服务二次校验 size/mime（默认使用本地 UploadedFile 元信息，避免远程 HEAD 请求）
     'verify_remote_meta' => false,
+
+    // 上传安全策略：默认扩展名白名单、禁止可执行后缀、按文件头嗅探真实 MIME
+    'security' => [
+        // 留空使用 FileInspector::defaultExtensions()；设置后仅允许列表内扩展名
+        'allowed_extensions' => [],
+        'forbid_executable' => true,
+        'sniff_magic' => true,
+    ],
 
     // ThinkPHP 原生文件验证规则，支持 fileSize / fileExt / fileMime / image 等
     // 详见 https://doc.thinkphp.cn/v8_0/upload.html

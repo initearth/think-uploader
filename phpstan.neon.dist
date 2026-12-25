@@ -2,12 +2,31 @@ parameters:
     level: 8
     paths:
         - src
+        - tests
     tmpDir: .phpunit.cache/phpstan
     reportUnmatchedIgnoredErrors: false
     ignoreErrors:
         -
             identifier: class.notFound
-            path: src/Storage/Driver/*
+            path: src/Storage/Driver/Ftp.php
         -
             identifier: return.type
-            path: src/Storage/Driver/*
+            path: src/Storage/Driver/Ftp.php
+        -
+            identifier: class.notFound
+            path: src/Storage/Driver/Google.php
+        -
+            identifier: return.type
+            path: src/Storage/Driver/Google.php
+        -
+            identifier: class.notFound
+            path: src/Storage/Driver/S3.php
+        -
+            identifier: return.type
+            path: src/Storage/Driver/S3.php
+        -
+            identifier: class.notFound
+            path: src/Storage/Driver/Sftp.php
+        -
+            identifier: return.type
+            path: src/Storage/Driver/Sftp.php

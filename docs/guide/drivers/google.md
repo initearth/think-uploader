@@ -59,6 +59,6 @@ return Uploader::delete('media/20261225/abc.png', 'google');
 
 ## 注意事项
 
-- 未安装依赖时实例化驱动会抛出 `UploadException`，`Uploader` 返回 `error.driver=google`、`error.package=league/flysystem-google-cloud-storage`。
+- 未安装依赖时实例化驱动会抛出 `UploadException`，`Uploader` 返回 `status: fail`、`message: 存储驱动未安装`；`league/flysystem-google-cloud-storage` 提示仅写入日志。
 - 服务账号需具备 `roles/storage.objectAdmin` 或等效的读写删权限。
 - 私有 Bucket 请签发访问链接或接入 CDN，不要直接暴露公开 `url`。

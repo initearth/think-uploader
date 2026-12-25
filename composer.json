@@ -29,9 +29,9 @@
     "php": ">=8.4",
     "ext-fileinfo": "*",
     "alibabacloud/oss-v2": "^0.4",
-    "initearth/qiniu-php-sdk": "dev-main",
+    "initearth/qiniu-php-sdk": "^8.4",
     "initearth/think-response": "^9.0",
-    "qcloud/cos-sdk-v5": "^2.6",
+    "qcloud/cos-sdk-v5": "^2.6.17",
     "topthink/framework": "^8.1",
     "topthink/think-filesystem": "^3.0"
   },
@@ -73,7 +73,7 @@
   },
   "scripts": {
     "test": "vendor/bin/phpunit",
-    "analyse": "phpstan analyse",
+    "analyse": "phpstan analyse --memory-limit=512M",
     "check": [
       "@composer validate --strict",
       "@analyse",

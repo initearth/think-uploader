@@ -9,10 +9,10 @@ use GuzzleHttp\Command\ResultInterface;
 use GuzzleHttp\Psr7\Utils;
 use InvalidArgumentException;
 use League\Flysystem\Config;
+use Initearth\ThinkUploader\Storage\MetadataProvider;
+use Initearth\ThinkUploader\Storage\ObjectStorageAdapter;
 use League\Flysystem\DirectoryAttributes;
 use League\Flysystem\FileAttributes;
-use League\Flysystem\FilesystemAdapter;
-use League\Flysystem\PathPrefixer;
 use League\Flysystem\UnableToCheckDirectoryExistence;
 use League\Flysystem\UnableToCheckFileExistence;
 use League\Flysystem\UnableToCopyFile;
@@ -26,25 +26,20 @@ use League\Flysystem\UnableToReadFile;
 use League\Flysystem\UnableToRetrieveMetadata;
 use League\Flysystem\UnableToSetVisibility;
 use League\Flysystem\UnableToWriteFile;
-use League\Flysystem\UrlGeneration\PublicUrlGenerator;
-use League\Flysystem\UrlGeneration\TemporaryUrlGenerator;
 use League\Flysystem\Visibility;
 use Psr\Http\Message\StreamInterface;
 use Qcloud\Cos\Client;
+use Qcloud\Cos\Exception\ServiceResponseException;
 use Throwable;
 
 /**
  * 基于 qcloud/cos-sdk-v5 官方 SDK 的 Flysystem 适配器。
  */
-final class CosV5Adapter implements FilesystemAdapter, PublicUrlGenerator, TemporaryUrlGenerator
+final class CosV5Adapter extends ObjectStorageAdapter implements MetadataProvider
 {
     private readonly string $bucket;
 
     private readonly string $region;
-
-    private readonly string $scheme;
-
-    private readonly PathPrefixer $prefixer;
 
     private readonly Client $client;
 
@@ -57,8 +52,7 @@ final class CosV5Adapter implements FilesystemAdapter, PublicUrlGenerator, Tempo
         $this->config = self::normalizeConfig($config);
         $this->bucket = (string) $this->config['bucket'];
         $this->region = (string) $this->config['region'];
-        $this->scheme = (string) $this->config['scheme'];
-        $this->prefixer = new PathPrefixer((string) $this->config['prefix']);
+        $this->initObjectStorage($this->config);
         $this->client = $client ?? new Client(self::buildSdkConfig($this->config));
     }
 
@@ -192,10 +186,19 @@ final class CosV5Adapter implements FilesystemAdapter, PublicUrlGenerator, Tempo
                     continue;
                 }
 
-                $this->call('DeleteObjects', [
+                $result = $this->call('DeleteObjects', [
                     'Objects' => array_map(static fn (string $key): array => ['Key' => $key], $keys),
-                    'Quiet' => true,
+                    'Quiet' => false,
                 ]);
+
+                foreach (self::normalizeList($result['Errors'] ?? []) as $error) {
+                    if (is_array($error)) {
+                        throw UnableToDeleteDirectory::atLocation(
+                            $path,
+                            is_string($error['Message'] ?? null) ? $error['Message'] : '批量删除失败'
+                        );
+                    }
+                }
             }
         } catch (Throwable $exception) {
             throw UnableToDeleteDirectory::atLocation($path, $exception->getMessage(), $exception);
@@ -444,6 +447,12 @@ final class CosV5Adapter implements FilesystemAdapter, PublicUrlGenerator, Tempo
         }
     }
 
+    #[\Override]
+    public function metadata(string $path): FileAttributes
+    {
+        return $this->fetchMetadata($path);
+    }
+
     private function fetchMetadata(string $path): FileAttributes
     {
         try {
@@ -510,21 +519,6 @@ final class CosV5Adapter implements FilesystemAdapter, PublicUrlGenerator, Tempo
         return is_array($result) ? $result : [];
     }
 
-    /** @return list<mixed> */
-    private static function normalizeList(mixed $value): array
-    {
-        if (! is_array($value)) {
-            return [];
-        }
-
-        return array_is_list($value) ? $value : [$value];
-    }
-
-    private function prefixedPath(string $path): string
-    {
-        return $this->prefixer->prefixPath($path);
-    }
-
     private function fullBucket(): string
     {
         $bucket = $this->bucket;
@@ -539,24 +533,10 @@ final class CosV5Adapter implements FilesystemAdapter, PublicUrlGenerator, Tempo
         $cdn = $this->config['cdn'] ?? null;
 
         if (is_string($cdn) && $cdn !== '') {
-            $cdn = rtrim($cdn, '/');
-
-            return str_starts_with($cdn, 'http://') || str_starts_with($cdn, 'https://')
-                ? $cdn.'/'.$key
-                : $this->scheme.'://'.$cdn.'/'.$key;
+            return $this->concatDomainUrl($cdn, $key);
         }
 
         return sprintf('%s://%s.cos.%s.myqcloud.com/%s', $this->scheme, $this->fullBucket(), $this->region, $key);
-    }
-
-    private function encodeKey(string $key): string
-    {
-        $segments = array_map(
-            rawurlencode(...),
-            array_filter(explode('/', $key), static fn (string $segment): bool => $segment !== '')
-        );
-
-        return implode('/', $segments);
     }
 
     private function normalizeVisibility(string $visibility): string
@@ -570,9 +550,15 @@ final class CosV5Adapter implements FilesystemAdapter, PublicUrlGenerator, Tempo
 
     private function isNotFound(Throwable $exception): bool
     {
-        $message = strtolower($exception->getMessage());
+        for ($current = $exception; $current !== null; $current = $current->getPrevious()) {
+            if ($current instanceof ServiceResponseException) {
+                if ($current->getStatusCode() === 404 || $current->getExceptionCode() === 'NoSuchKey') {
+                    return true;
+                }
+            }
+        }
 
-        return str_contains($message, '404') || str_contains($message, 'nosuchkey');
+        return false;
     }
 
     /**

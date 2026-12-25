@@ -15,7 +15,7 @@ hero:
 
 features:
   - title: 沿用官方体系
-    details: 磁盘配置交给 config/filesystem.php，校验交给 ThinkPHP 原生 validate()，无需学习第二套规则。
+    details: 磁盘配置交给 config/filesystem.php，校验交给 ThinkPHP 原生 think\Validate，并默认启用扩展名白名单与文件头嗅探。
   - title: 云存储直连官方 SDK
     details: OSS、COS、七牛分别基于 alibabacloud/oss-v2、qcloud/cos-sdk-v5、initearth/qiniu-php-sdk，开箱即用。
   - title: 统一响应与异常

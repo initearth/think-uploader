@@ -35,7 +35,7 @@
 
 ## 校验与参数错误（error）
 
-由 ThinkPHP 原生 `validate()` 或选项校验触发，HTTP 400、`status: error`：
+由 ThinkPHP 原生 `think\Validate`、安全校验或选项校验触发，HTTP 400、`status: error`：
 
 ```json
 {
@@ -53,8 +53,8 @@
 
 ## 存储与运行错误（fail）
 
-- 写入失败、可选驱动依赖未安装等 5xx 异常由 `Response::fail()` 输出 HTTP 500、`status: fail`；缺少依赖时 `error.driver` 与 `error.package` 给出安装提示。
-- 未知异常仅通过 `Psr\Log\LoggerInterface` 记录日志，客户端只收到 `response.fail_message`，不泄露 SDK 凭据或内部异常消息。
+- 写入失败、可选驱动依赖未安装等 5xx 异常由 `Response::fail()` 输出 HTTP 500、`status: fail`，消息为「存储驱动未安装」等安全文案；具体缺失包名仅写入日志。
+- 未知异常仅通过 `Psr\Log\LoggerInterface` 记录日志，客户端只收到 `response.fail_message`，不泄露 SDK 凭据、磁盘名或内部异常消息。
 
 ## 异常处理器集成
 
@@ -74,11 +74,9 @@
 {
   "status": "error",
   "code": 400,
-  "message": "Disk [unknown] not found.",
+  "message": "存储磁盘不存在",
   "data": {},
-  "error": {
-    "disk": "Disk [unknown] not found."
-  }
+  "error": {}
 }
 ```
 

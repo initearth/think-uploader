@@ -36,7 +36,7 @@ return [
 | `ftp` | FTP | `league/flysystem-ftp` + `ext-ftp` | `host`、`username`、`password`、`root`、`url` |
 | `sftp` | SFTP | `league/flysystem-sftp-v3` | `host`、`username`、`password` / `privateKey`、`root`、`url` |
 
-带「已内置」的四个驱动开箱即用；其余驱动按需安装。未安装对应依赖时，实例化驱动会抛出 `UploadException`，`Uploader` 转为 `status: fail` 并在 `error.driver` / `error.package` 中给出安装提示。
+带「已内置」的四个驱动开箱即用；其余驱动按需安装。未安装对应依赖时，实例化驱动会抛出 `UploadException`，`Uploader` 转为 `status: fail` 并返回安全文案「存储驱动未安装」，具体缺失包名仅写入日志。
 
 ## 配置示例
 

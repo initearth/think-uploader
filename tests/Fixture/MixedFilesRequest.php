@@ -14,14 +14,16 @@ final class MixedFilesRequest extends Request
     public function __construct(array $files)
     {
         parent::__construct();
-        $this->files = $files;
+        $this->file = $files;
     }
 
+    /** @return list<mixed>|null */
+    #[\Override]
     public function file(string $name = '')
     {
         if ($name === 'images') {
             return [
-                new File($this->files['images']['tmp_name']),
+                new File($this->file['images']['tmp_name']),
                 'invalid-entry',
             ];
         }
