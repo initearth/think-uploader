@@ -6,7 +6,7 @@
 
 面向 **ThinkPHP 8.1+** / **PHP 8.4+** 的文件上传扩展包。参考 [hulang/think-filesystem](https://github.com/hulang/think-filesystem) 的磁盘与驱动设计，基于 `league/flysystem` 统一本地与云存储操作，并依赖 [initearth/think-response](https://github.com/initearth/think-response) 输出统一响应结构。
 
-仓库地址：<https://github.com/initearth/think-uploader> · [ThinkPHP-PanGu 索引](https://initearth.github.io/ThinkPHP-PanGu/)
+文档站：<https://initearth.github.io/think-uploader/> · 仓库地址：<https://github.com/initearth/think-uploader> · [ThinkPHP-PanGu 索引](https://initearth.github.io/ThinkPHP-PanGu/)
 
 ## 特性
 

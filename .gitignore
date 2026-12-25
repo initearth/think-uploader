@@ -5,3 +5,6 @@
 /.php-cs-fixer.cache
 /var/
 /uploads/
+/node_modules/
+/docs/.vitepress/dist/
+/docs/.vitepress/cache/
