@@ -1,6 +1,6 @@
 # 示例
 
-## 控制器上传
+## 单文件与多文件
 
 ```php
 <?php
@@ -13,102 +13,71 @@ class UploadController
 {
     public function image()
     {
-        return Uploader::upload('image', 'local', [
-            'size' => 5 * 1024 * 1024,
-            'ext'  => 'jpg,jpeg,png,webp',
+        return Uploader::upload('image', 'public', [
+            'fileSize' => 5 * 1024 * 1024,
+            'fileExt'  => 'jpg,jpeg,png,webp',
+            'fileMime' => 'image/jpeg,image/png,image/webp',
         ], [
             'directory' => 'images',
         ]);
     }
 
-    public function avatar()
+    public function images()
     {
-        return Uploader::upload('avatar', 'oss', [], [
-            'directory' => 'avatars',
-            'visibility' => 'public',
-        ]);
+        return Uploader::uploadMany('images', 'public', 'fileSize:5242880|fileExt:jpg,png');
     }
 
     public function remove()
     {
-        return Uploader::disk('local')->deleteResponse(request()->param('path'));
+        return Uploader::delete(request()->param('path'), 'public');
     }
 }
 ```
 
-## 直接上传 `think\File` 对象
+## 图片尺寸校验
+
+使用 ThinkPHP 原生 `image` 规则（详见官方文档）：
 
 ```php
-use Initearth\ThinkUploader\facade\Uploader;
-
-$response = Uploader::disk('local')->upload(
-    $request->file('file'),
-    'docs',
-    null,
-    ['name_rule' => 'sha256', 'visibility' => 'public']
-);
-
-return $response;
+return Uploader::upload('avatar', 'public', [
+    'fileSize' => 2 * 1024 * 1024,
+    'image'    => '200,200,jpg,png',
+]);
 ```
 
-`name_rule` 支持闭包自定义文件名（只需返回不含扩展名的部分，扩展名由 `File::hashName()` 自动追加）：
+## 自定义命名规则
+
+`name_rule` 透传给官方 `Filesystem::putFile()`，支持 hash 算法名或闭包（闭包只需返回不含扩展名的文件名部分）：
 
 ```php
-Uploader::disk('local')->upload($file, 'docs', null, [
+return Uploader::upload('file', 'public', ['fileExt' => 'pdf'], [
+    'directory' => 'docs',
+    'name_rule' => 'sha256',
+]);
+
+return Uploader::upload('file', 'public', [], [
     'name_rule' => static fn (): string => date('Ymd') . '/' . bin2hex(random_bytes(8)),
 ]);
 ```
 
-## 原生 Flysystem 操作
+## 使用官方 Filesystem 进行底层操作
 
 ```php
-use Initearth\ThinkUploader\facade\Uploader;
+use think\facade\Filesystem;
 
-$disk = Uploader::disk('local');
-
-$path = $disk->putFile('photos', $request->file('image'));
+$disk = Filesystem::disk('public');
+$path = $disk->putFile('photos', request()->file('image'));
 $url  = $disk->url($path);
 
-$disk->exists($path);
-$disk->size($path);
+$disk->fileExists($path);
 $disk->mimeType($path);
 $disk->copy($path, 'backup/' . basename($path));
 $disk->delete($path);
-
-return $disk->download($path, 'photo.png');
-```
-
-## 注册自定义驱动
-
-```php
-use Initearth\ThinkUploader\Driver;
-use Initearth\ThinkUploader\facade\Uploader;
-use League\Flysystem\FilesystemAdapter;
-
-Uploader::extend('custom', static function ($app, array $config): Driver {
-    return new class ($config) extends Driver {
-        protected function createAdapter(): FilesystemAdapter
-        {
-            return new MyAdapter($this->config);
-        }
-    };
-});
-```
-
-然后在 `config/uploader.php` 中配置：
-
-```php
-'disks' => [
-    'custom' => [
-        'type' => 'custom',
-        'root' => '/data/uploads',
-    ],
-],
 ```
 
 ## 异常处理器配置
 
-启用 `initearth/think-response` 的异常处理器后，`UploadException` 也会自动转换为统一响应：
+启用 `initearth/think-response` 的异常处理器后，`UploadException` 会自动转换为统一响应：
 
 ```php
 // config/think_response.php
@@ -116,21 +85,5 @@ Uploader::extend('custom', static function ($app, array $config): Driver {
     'enable' => true,
     'handler' => 'auto',
     'json_mode' => 'negotiate',
-],
-```
-
-## 按磁盘覆盖校验与响应文案
-
-```php
-'disks' => [
-    'archive' => [
-        'type' => 'local',
-        'root' => storage_path('archive'),
-        'validate' => ['size' => 100 * 1024 * 1024, 'ext' => 'zip'],
-        'response' => [
-            'success_message' => '归档文件已保存',
-            'include_meta' => false,
-        ],
-    ],
 ],
 ```

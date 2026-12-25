@@ -3,7 +3,7 @@ import { defineConfig } from 'vitepress'
 export default defineConfig({
   lang: 'zh-CN',
   title: 'think-uploader',
-  description: '基于 Flysystem 的 ThinkPHP 8 文件上传扩展，集成 initearth/think-response 提供统一响应。',
+  description: '基于官方 think-filesystem 与 validate 的 ThinkPHP 8 文件上传扩展，集成 initearth/think-response 提供统一响应。',
   base: '/think-uploader/',
   lastUpdated: true,
   head: [
@@ -28,7 +28,7 @@ export default defineConfig({
           text: '核心能力',
           items: [
             { text: '统一响应', link: '/guide/response' },
-            { text: '存储驱动', link: '/guide/drivers' },
+            { text: '存储磁盘', link: '/guide/filesystem' },
             { text: 'API 参考', link: '/guide/api' },
             { text: '示例', link: '/guide/examples' }
           ]

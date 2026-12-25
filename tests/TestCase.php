@@ -8,6 +8,7 @@ use Initearth\ThinkResponse\http\JsonResponse;
 use PHPUnit\Framework\TestCase as BaseTestCase;
 use think\Config;
 use think\Container;
+use think\Filesystem;
 use think\Request;
 
 abstract class TestCase extends BaseTestCase
@@ -21,7 +22,7 @@ abstract class TestCase extends BaseTestCase
         $this->tempDir = sys_get_temp_dir() . '/think-uploader-test-' . bin2hex(random_bytes(6));
         mkdir($this->tempDir, 0777, true);
 
-        $this->setUploaderConfig(['disks' => ['local' => ['root' => $this->tempDir]]]);
+        $this->setUploaderConfig();
     }
 
     protected function tearDown(): void
@@ -33,14 +34,28 @@ abstract class TestCase extends BaseTestCase
     /** @param array<string, mixed> $overrides */
     protected function setUploaderConfig(array $overrides = []): void
     {
-        $defaults = require dirname(__DIR__) . '/src/config.php';
         $config = Container::getInstance()->make('config');
         if (!$config instanceof Config) {
             throw new \RuntimeException('Config service is not registered.');
         }
 
-        $config->set(['uploader' => array_replace_recursive($defaults, $overrides)]);
+        $config->set([
+            'uploader' => array_replace_recursive(require dirname(__DIR__) . '/src/config.php', $overrides),
+            'filesystem' => [
+                'default' => 'local',
+                'disks' => [
+                    'local' => [
+                        'type' => 'local',
+                        'root' => $this->tempDir,
+                        'url' => '/uploads',
+                        'visibility' => 'public',
+                    ],
+                ],
+            ],
+        ]);
+
         Container::getInstance()->delete('uploader');
+        Container::getInstance()->delete(Filesystem::class);
     }
 
     /** @param array<string, mixed> $files */
@@ -56,7 +71,7 @@ abstract class TestCase extends BaseTestCase
         return json_decode($response->getContent(), true, 512, JSON_THROW_ON_ERROR);
     }
 
-    protected function createTempFile(string $name = 'demo.png', string $content = "\x89PNG\r\n\x1a\n" . 'png-content'): string
+    protected function createTempFile(string $name = 'demo.txt', string $content = 'plain text'): string
     {
         $path = $this->tempDir . DIRECTORY_SEPARATOR . 'source-' . $name;
         file_put_contents($path, $content);

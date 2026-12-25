@@ -5,37 +5,42 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use Initearth\ThinkResponse\contract\ResponsiveException;
+use Initearth\ThinkResponse\exception\Handle;
 use Initearth\ThinkResponse\http\JsonResponse;
-use Initearth\ThinkUploader\Driver;
+use Initearth\ThinkResponse\Response as ResponseService;
+use Initearth\ThinkResponse\value\ResponseConfig;
 use Initearth\ThinkUploader\exception\UploadException;
 use Initearth\ThinkUploader\facade\Uploader as UploaderFacade;
 use Initearth\ThinkUploader\Uploader;
-use Initearth\ThinkUploader\driver\Local;
-use League\Flysystem\FilesystemAdapter;
-use League\Flysystem\Local\LocalFilesystemAdapter;
 use Tests\TestCase;
 use think\Container;
-use think\File;
+use think\Request;
 use UPLOAD_ERR_OK;
 
 final class UploaderTest extends TestCase
 {
-    public function testServiceRegistersManagerAndDefaultDisk(): void
+    public function testServiceRegistersUploader(): void
     {
-        $manager = Container::getInstance()->make('uploader');
-        self::assertInstanceOf(Uploader::class, $manager);
-        self::assertSame('local', $manager->getDefaultDriver());
-        self::assertInstanceOf(Local::class, $manager->disk());
-        self::assertInstanceOf(Local::class, $manager->cloud('local'));
+        self::assertInstanceOf(Uploader::class, Container::getInstance()->make('uploader'));
     }
 
-    public function testUploadReturnsUnifiedSuccessResponseAndWritesFile(): void
+    public function testSingleUploadReturnsUnifiedSuccessResponse(): void
     {
-        $content = "\x89PNG\r\n\x1a\n" . 'png-bytes';
-        $path = $this->createTempFile('avatar.png', $content);
-        $response = UploaderFacade::disk('local')->upload(new File($path), 'images', 'avatar.png', [
-            'validate' => ['size' => 1024, 'ext' => 'png'],
+        $source = $this->createTempFile('avatar.txt', 'plain text');
+        $this->setRequestFiles([
+            'image' => [
+                'name' => 'avatar.txt',
+                'type' => 'text/plain',
+                'tmp_name' => $source,
+                'error' => UPLOAD_ERR_OK,
+            ],
         ]);
+
+        $response = UploaderFacade::upload('image', null, [
+            'fileSize' => 1024,
+            'fileExt' => 'txt',
+            'fileMime' => 'text/plain',
+        ], ['directory' => 'images', 'name_rule' => static fn (): string => 'fixed']);
 
         self::assertInstanceOf(JsonResponse::class, $response);
         $payload = $this->payload($response);
@@ -43,49 +48,97 @@ final class UploaderTest extends TestCase
         self::assertSame('success', $payload['status']);
         self::assertSame(200, $payload['code']);
         self::assertSame('上传成功', $payload['message']);
-        self::assertSame('images/avatar.png', $payload['data']['path']);
-        self::assertSame('/uploads/images/avatar.png', $payload['data']['url']);
-        self::assertSame('avatar.png', $payload['data']['name']);
-        self::assertSame(strlen($content), $payload['data']['size']);
+        self::assertSame('images/fixed.txt', $payload['data']['path']);
+        self::assertSame('/uploads/images/fixed.txt', $payload['data']['url']);
+        self::assertSame('fixed.txt', $payload['data']['name']);
+        self::assertSame('avatar.txt', $payload['data']['origin_name']);
+        self::assertSame(10, $payload['data']['size']);
+        self::assertSame('text/plain', $payload['data']['mime']);
         self::assertSame('local', $payload['data']['disk']);
-        self::assertFileExists($this->tempDir . '/images/avatar.png');
+        self::assertFileExists($this->tempDir . '/images/fixed.txt');
     }
 
-    public function testUploadValidationFailureReturnsUnifiedErrorResponse(): void
+    public function testNativeValidationFailureReturnsUnifiedErrorResponse(): void
     {
-        $path = $this->createTempFile('virus.exe', 'binary');
-        $response = UploaderFacade::disk('local')->upload(new File($path), '', null, [
-            'validate' => ['ext' => 'png,jpg'],
-        ]);
-
-        $payload = $this->payload($response);
-        self::assertSame('error', $payload['status']);
-        self::assertSame(400, $payload['code']);
-        self::assertSame('上传参数校验失败', $payload['message']);
-        self::assertArrayHasKey('ext', $payload['error']);
-    }
-
-    public function testFacadeUploadReadsRequestFile(): void
-    {
-        $source = $this->createTempFile('request.png', 'file-from-request');
+        $source = $this->createTempFile('virus.exe', 'binary');
         $this->setRequestFiles([
             'image' => [
-                'name' => 'request.png',
-                'type' => 'image/png',
+                'name' => 'virus.exe',
+                'type' => 'application/octet-stream',
                 'tmp_name' => $source,
                 'error' => UPLOAD_ERR_OK,
             ],
         ]);
 
-        $response = UploaderFacade::upload('image', 'local', ['ext' => 'png'], ['directory' => 'from-request']);
-        $payload = $this->payload($response);
+        $payload = $this->payload(UploaderFacade::upload('image', 'local', ['fileExt' => 'jpg,png']));
 
-        self::assertSame('success', $payload['status']);
-        self::assertStringStartsWith('from-request/', $payload['data']['path']);
-        self::assertSame('request.png', $payload['data']['origin_name']);
+        self::assertSame('error', $payload['status']);
+        self::assertSame(400, $payload['code']);
+        self::assertSame('上传参数校验失败', $payload['message']);
+        self::assertArrayHasKey('image', $payload['error']);
     }
 
-    public function testFacadeUploadMissingFieldReturnsErrorResponse(): void
+    public function testConfiguredDefaultRulesApply(): void
+    {
+        $this->setUploaderConfig(['rules' => ['fileSize' => 4]]);
+        $source = $this->createTempFile('big.txt', 'plain text');
+        $this->setRequestFiles([
+            'file' => [
+                'name' => 'big.txt',
+                'type' => 'text/plain',
+                'tmp_name' => $source,
+                'error' => UPLOAD_ERR_OK,
+            ],
+        ]);
+
+        $payload = $this->payload(UploaderFacade::upload());
+        self::assertSame('error', $payload['status']);
+        self::assertArrayHasKey('file', $payload['error']);
+    }
+
+    public function testMultiFileUpload(): void
+    {
+        $first = $this->createTempFile('a.txt', 'first');
+        $second = $this->createTempFile('b.txt', 'second');
+
+        $this->setRequestFiles([
+            'images' => [
+                'name' => ['a.txt', 'b.txt'],
+                'type' => ['text/plain', 'text/plain'],
+                'tmp_name' => [$first, $second],
+                'error' => [UPLOAD_ERR_OK, UPLOAD_ERR_OK],
+            ],
+        ]);
+
+        $payload = $this->payload(UploaderFacade::uploadMany('images', 'local', ['fileExt' => 'txt'], [
+            'directory' => 'batch',
+        ]));
+
+        self::assertSame('success', $payload['status']);
+        self::assertSame(2, $payload['data']['count']);
+        self::assertCount(2, $payload['data']['files']);
+        self::assertStringStartsWith('batch/', $payload['data']['files'][0]['path']);
+        self::assertSame(['a.txt', 'b.txt'], array_column($payload['data']['files'], 'origin_name'));
+    }
+
+    public function testUploadManyRejectsSingleFile(): void
+    {
+        $source = $this->createTempFile('one.txt', 'single');
+        $this->setRequestFiles([
+            'image' => [
+                'name' => 'one.txt',
+                'type' => 'text/plain',
+                'tmp_name' => $source,
+                'error' => UPLOAD_ERR_OK,
+            ],
+        ]);
+
+        $payload = $this->payload(UploaderFacade::uploadMany('image'));
+        self::assertSame('error', $payload['status']);
+        self::assertArrayHasKey('image', $payload['error']);
+    }
+
+    public function testMissingFieldReturnsErrorResponse(): void
     {
         $this->setRequestFiles([]);
         $payload = $this->payload(UploaderFacade::upload('missing'));
@@ -95,62 +148,89 @@ final class UploaderTest extends TestCase
         self::assertArrayHasKey('missing', $payload['error']);
     }
 
-    public function testDeleteResponseReturnsUnifiedResult(): void
+    public function testInvalidDiskReturnsErrorResponse(): void
     {
-        $path = $this->createTempFile('remove.png', 'content');
-        $response = UploaderFacade::disk('local')->upload(new File($path), '', 'remove.png');
-        self::assertSame('success', $this->payload($response)['status']);
+        $source = $this->createTempFile('ok.txt', 'text');
+        $this->setRequestFiles([
+            'file' => [
+                'name' => 'ok.txt',
+                'type' => 'text/plain',
+                'tmp_name' => $source,
+                'error' => UPLOAD_ERR_OK,
+            ],
+        ]);
 
-        $deleted = $this->payload(UploaderFacade::disk('local')->deleteResponse('remove.png'));
+        $payload = $this->payload(UploaderFacade::upload('file', 'unknown'));
+        self::assertSame('error', $payload['status']);
+        self::assertArrayHasKey('disk', $payload['error']);
+    }
+
+    public function testDeleteReturnsUnifiedResult(): void
+    {
+        $source = $this->createTempFile('remove.txt', 'content');
+        $this->setRequestFiles([
+            'file' => [
+                'name' => 'remove.txt',
+                'type' => 'text/plain',
+                'tmp_name' => $source,
+                'error' => UPLOAD_ERR_OK,
+            ],
+        ]);
+
+        $uploaded = $this->payload(UploaderFacade::upload('file', 'local', [], [
+            'name_rule' => static fn (): string => 'remove',
+        ]));
+        $path = $uploaded['data']['path'];
+
+        $deleted = $this->payload(UploaderFacade::delete($path));
         self::assertSame('success', $deleted['status']);
-        self::assertSame(['remove.png'], $deleted['data']['deleted']);
+        self::assertSame([$path], $deleted['data']['deleted']);
 
-        $failed = $this->payload(UploaderFacade::disk('local')->deleteResponse('not-exists.png'));
+        $failed = $this->payload(UploaderFacade::delete('not-exists.txt'));
         self::assertSame('error', $failed['status']);
-        self::assertArrayHasKey('not-exists.png', $failed['error']['failed']);
+        self::assertArrayHasKey('not-exists.txt', $failed['error']['failed']);
     }
 
-    public function testMissingDiskThrowsResponsiveException(): void
-    {
-        $manager = Container::getInstance()->make('uploader');
-
-        try {
-            $manager->disk('unknown');
-            self::fail('Expected UploadException');
-        } catch (UploadException $e) {
-            self::assertInstanceOf(ResponsiveException::class, $e);
-            self::assertSame(400, $e->responseCode());
-            self::assertSame('Disk [unknown] not found.', $e->responseMessage());
-        }
-    }
-
-    public function testMissingOptionalDriverPackageThrowsHelpfulException(): void
+    public function testResponseConfigOverrides(): void
     {
         $this->setUploaderConfig([
-            'disks' => ['aliyun' => ['type' => 'aliyun']],
+            'response' => [
+                'success_message' => '文件已保存',
+                'include_url' => false,
+                'include_meta' => false,
+            ],
         ]);
 
-        $this->expectException(UploadException::class);
-        $this->expectExceptionMessage('composer require yzh52521/flysystem-oss');
+        $source = $this->createTempFile('ok.txt', 'text');
+        $this->setRequestFiles([
+            'file' => [
+                'name' => 'ok.txt',
+                'type' => 'text/plain',
+                'tmp_name' => $source,
+                'error' => UPLOAD_ERR_OK,
+            ],
+        ]);
 
-        Container::getInstance()->make('uploader')->disk('aliyun');
+        $payload = $this->payload(UploaderFacade::upload('file'));
+        self::assertSame('文件已保存', $payload['message']);
+        self::assertArrayNotHasKey('url', $payload['data']);
+        self::assertArrayNotHasKey('size', $payload['data']);
     }
 
-    public function testExtendRegistersCustomDriver(): void
+    public function testThinkResponseExceptionHandlerMapsUploadException(): void
     {
-        $this->setUploaderConfig([
-            'disks' => ['custom' => ['type' => 'custom', 'root' => $this->tempDir]],
-        ]);
+        $app = Container::getInstance();
+        $handle = new Handle($app, ResponseConfig::fromArray([]), $app->make(ResponseService::class));
+        $request = (new Request())->withHeader(['accept' => 'application/json']);
 
-        Container::getInstance()->make('uploader')->extend('custom', static function ($app, array $config): Driver {
-            return new class ($config) extends Driver {
-                protected function createAdapter(): FilesystemAdapter
-                {
-                    return new LocalFilesystemAdapter($this->config['root']);
-                }
-            };
-        });
+        $exception = UploadException::diskNotFound('missing');
+        self::assertInstanceOf(ResponsiveException::class, $exception);
 
-        self::assertInstanceOf(Driver::class, UploaderFacade::disk('custom'));
+        $result = $handle->render($request, $exception);
+        $payload = json_decode($result->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertSame('error', $payload['status']);
+        self::assertSame(400, $payload['code']);
+        self::assertSame('Disk [missing] not found.', $payload['message']);
     }
 }

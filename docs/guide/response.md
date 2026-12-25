@@ -1,6 +1,6 @@
 # 统一响应
 
-本包依赖 `initearth/think-response`，所有面向上传业务的入口均返回 `Initearth\ThinkResponse\http\JsonResponse`，与宿主项目的统一响应格式保持一致。
+本包依赖 `initearth/think-response`，`Uploader::upload()`、`uploadMany()`、`delete()` 均返回 `Initearth\ThinkResponse\http\JsonResponse`，与宿主项目的统一响应格式保持一致。
 
 ## 响应结构
 
@@ -27,12 +27,12 @@
   "message": "上传成功",
   "data": {
     "path": "images/avatar.png",
-    "url": "/uploads/images/avatar.png",
+    "url": "/storage/images/avatar.png",
     "name": "avatar.png",
     "origin_name": "avatar.png",
     "size": 20480,
     "mime": "image/png",
-    "disk": "local"
+    "disk": "public"
   },
   "error": {}
 }
@@ -42,16 +42,18 @@
 
 | 字段 | 说明 |
 | --- | --- |
-| `path` | 相对于磁盘根目录的存储路径 |
+| `path` | 相对于磁盘根目录的存储路径（`putFile()` 返回值，统一使用 `/` 分隔） |
 | `url` | 文件访问 URL；由 `include_url` 控制，无法生成时为 `null` |
 | `name` | 生成后的文件名（`basename(path)`） |
 | `origin_name` | 原始文件名，仅上传 `UploadedFile` 时存在 |
 | `size` / `mime` | 文件元数据；由 `include_meta` 控制 |
 | `disk` | 当前磁盘名称 |
 
+多文件上传时 `data` 为 `{"files": [ ... ], "count": 2}`。
+
 ## 校验失败响应
 
-由 `Response::error()` 生成，HTTP 400，`status` 为 `error`，错误明细写入 `error`：
+校验由 ThinkPHP 原生 `validate()` 完成，失败时由 `Response::error()` 生成 HTTP 400 响应：
 
 ```json
 {
@@ -60,36 +62,23 @@
   "message": "上传参数校验失败",
   "data": {},
   "error": {
-    "ext": "仅允许上传以下后缀：jpg, jpeg, png, webp"
+    "image": "image 文件大小不能超过 5MB"
   }
 }
 ```
 
-校验失败可能返回的错误键包括 `file`（上传本身无效）、`size`（超出大小）、`ext`（后缀不允许）、`mime`（MIME 不允许）。
+`error` 的键为表单字段名，值是 `ValidateException` 的提示信息；支持的规则见 [配置](/guide/config)。
 
-## 存储失败响应
+## 存储失败与配置错误响应
 
-由 `Response::fail()` 生成，HTTP 500，`status` 为 `fail`：
-
-```json
-{
-  "status": "fail",
-  "code": 500,
-  "message": "文件上传失败",
-  "data": {},
-  "error": {
-    "error": "..."
-  }
-}
-```
-
-当磁盘配置 `throw => true` 时，不再包装为失败响应，而是直接抛出 Flysystem 异常（如 `League\Flysystem\UnableToWriteFile`），交由宿主异常处理器处理。
+- 写入失败（`putFile()` 返回 `false` 或其他异常）由 `Response::fail()` 返回 HTTP 500、`status: fail`；
+- 磁盘不存在等配置错误返回 HTTP 400、`status: error`，`error.disk` 给出说明。
 
 ## 异常处理器集成
 
 `Initearth\ThinkUploader\exception\UploadException` 实现了 `Initearth\ThinkResponse\contract\ResponsiveException`，提供 `responseCode()`、`responseMessage()` 与 `errors()`。
 
-在宿主 `config/think_response.php` 中开启异常处理后，磁盘不存在、驱动未安装等异常也会被统一格式化：
+在宿主 `config/think_response.php` 中开启异常处理后，`UploadException` 会被统一格式化：
 
 ```php
 'exception' => [
@@ -115,7 +104,7 @@
 
 ## 文案与字段裁剪
 
-通过 `config/uploader.php` 的 `response` 节点控制（支持按磁盘覆盖）：
+通过 `config/uploader.php` 的 `response` 节点控制：
 
 ```php
 'response' => [

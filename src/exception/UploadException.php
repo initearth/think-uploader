@@ -16,19 +16,17 @@ class UploadException extends RuntimeException implements ResponsiveException
 {
     public function __construct(
         string $message = '',
-        private readonly int $responseCode = 400,
+        private readonly int $responseCode = 500,
         private readonly ?string $responseMessage = null,
         private readonly mixed $errors = null,
-        int $code = 0,
         ?Throwable $previous = null
     ) {
-        parent::__construct($message, $code, $previous);
+        parent::__construct($message, 0, $previous);
     }
 
-    /** @param array<string, mixed> $errors */
-    public static function validationFailed(array $errors, string $message = '上传参数校验失败'): self
+    public static function writeFailed(?Throwable $previous = null): self
     {
-        return new self($message, 400, $message, $errors);
+        return new self('文件上传失败', 500, '文件上传失败', null, $previous);
     }
 
     public static function diskNotFound(string $disk): self
@@ -36,18 +34,6 @@ class UploadException extends RuntimeException implements ResponsiveException
         $message = sprintf('Disk [%s] not found.', $disk);
 
         return new self($message, 400, $message, ['disk' => $message]);
-    }
-
-    public static function missingDriverPackage(string $driver, string $package): self
-    {
-        $message = sprintf('磁盘驱动 [%s] 需要安装依赖包：composer require %s', $driver, $package);
-
-        return new self($message, 500, '存储驱动未安装', ['driver' => $driver, 'package' => $package]);
-    }
-
-    public static function writeFailed(string $message = '文件上传失败', ?Throwable $previous = null): self
-    {
-        return new self($message, 500, $message, null, 0, $previous);
     }
 
     #[\Override]

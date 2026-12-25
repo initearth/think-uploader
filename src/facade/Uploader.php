@@ -5,20 +5,15 @@ declare(strict_types=1);
 namespace Initearth\ThinkUploader\facade;
 
 use Initearth\ThinkResponse\http\JsonResponse;
-use Initearth\ThinkUploader\Driver;
-use Initearth\ThinkUploader\Uploader as UploaderManager;
+use Initearth\ThinkUploader\Uploader as UploaderService;
 use think\Facade;
 
 /**
- * @method static Driver disk(?string $name = null)
- * @method static Driver cloud(?string $name = null)
- * @method static JsonResponse upload(string $field, ?string $disk = null, array $rules = [], array $options = [])
- * @method static JsonResponse deleteResponse(string|array $paths)
- * @method static string url(string $path)
- * @method static bool exists(string $path)
- * @method static bool delete(string|array $paths)
+ * @method static JsonResponse upload(string $field = 'file', ?string $disk = null, array|string $rules = [], array $options = [])
+ * @method static JsonResponse uploadMany(string $field = 'file', ?string $disk = null, array|string $rules = [], array $options = [])
+ * @method static JsonResponse delete(string|array $paths, ?string $disk = null)
  *
- * @see UploaderManager
+ * @see UploaderService
  */
 final class Uploader extends Facade
 {
