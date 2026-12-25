@@ -11,5 +11,6 @@ final class Service extends BaseService
     public function register(): void
     {
         $this->app->bind('uploader', Uploader::class);
+        $this->app->bind(\think\Filesystem::class, Filesystem::class);
     }
 }

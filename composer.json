@@ -36,6 +36,17 @@
   "require-dev": {
     "phpunit/phpunit": "^12.0"
   },
+  "suggest": {
+    "hulang/filesystem-web": "启用 web 驱动时需要：^0.1.0",
+    "league/flysystem-aws-s3-v3": "启用 s3 驱动时需要：^3.0",
+    "league/flysystem-ftp": "启用 ftp 驱动时需要：^3.0（同时需要 ext-ftp）",
+    "league/flysystem-google-cloud-storage": "启用 google 驱动时需要：^3.0",
+    "league/flysystem-sftp-v3": "启用 sftp 驱动时需要：^3.0",
+    "overtrue/flysystem-cos": "启用 qcloud 驱动时需要：^5.0",
+    "overtrue/flysystem-qiniu": "启用 qiniu 驱动时需要：^3.0",
+    "yzh52521/flysystem-obs": "启用 obs 驱动时需要：^3.0",
+    "yzh52521/flysystem-oss": "启用 aliyun 驱动时需要：^3.0"
+  },
   "autoload": {
     "psr-4": {
       "Initearth\\ThinkUploader\\": "src/"

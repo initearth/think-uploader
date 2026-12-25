@@ -233,4 +233,70 @@ final class UploaderTest extends TestCase
         self::assertSame(400, $payload['code']);
         self::assertSame('Disk [missing] not found.', $payload['message']);
     }
+
+    public function testFilesystemManagerResolvesOfficialLocalDriver(): void
+    {
+        $manager = Container::getInstance()->make(\think\Filesystem::class);
+        self::assertInstanceOf(\Initearth\ThinkUploader\Filesystem::class, $manager);
+        self::assertInstanceOf(\think\filesystem\driver\Local::class, \think\facade\Filesystem::disk('local'));
+    }
+
+    public function testAllRemoteDriversDeclarePackageAndExtendBaseDriver(): void
+    {
+        $drivers = [
+            'aliyun' => 'yzh52521/flysystem-oss',
+            'qiniu' => 'overtrue/flysystem-qiniu',
+            'qcloud' => 'overtrue/flysystem-cos',
+            'obs' => 'yzh52521/flysystem-obs',
+            's3' => 'league/flysystem-aws-s3-v3',
+            'google' => 'league/flysystem-google-cloud-storage',
+            'ftp' => 'league/flysystem-ftp',
+            'sftp' => 'league/flysystem-sftp-v3',
+            'web' => 'hulang/filesystem-web',
+        ];
+
+        foreach ($drivers as $type => $package) {
+            $class = '\\Initearth\\ThinkUploader\\filesystem\\driver\\' . ucfirst($type);
+            self::assertTrue(class_exists($class), $class . ' should exist');
+            self::assertSame($type, $class::DRIVER);
+            self::assertSame($package, $class::PACKAGE);
+            self::assertTrue(is_subclass_of($class, \Initearth\ThinkUploader\filesystem\Driver::class));
+
+            try {
+                Container::getInstance()->make($class, [[]]);
+                self::fail($class . ' should require optional package ' . $package);
+            } catch (UploadException $e) {
+                self::assertSame(500, $e->responseCode());
+                self::assertSame($package, $e->errors()['package']);
+            }
+        }
+    }
+
+    public function testMissingOptionalDriverPackageReturnsUnifiedFailResponse(): void
+    {
+        $config = Container::getInstance()->make('config');
+        $config->set(['filesystem' => [
+            'default' => 'local',
+            'disks' => [
+                'local' => ['type' => 'local', 'root' => $this->tempDir, 'url' => '/uploads'],
+                'aliyun' => ['type' => 'aliyun', 'bucket' => 'demo'],
+            ],
+        ]]);
+        Container::getInstance()->delete(\think\Filesystem::class);
+
+        $this->setRequestFiles([
+            'file' => [
+                'name' => 'ok.txt',
+                'type' => 'text/plain',
+                'tmp_name' => $this->createTempFile('ok.txt', 'text'),
+                'error' => UPLOAD_ERR_OK,
+            ],
+        ]);
+
+        $payload = $this->payload(UploaderFacade::upload('file', 'aliyun'));
+        self::assertSame('fail', $payload['status']);
+        self::assertSame(500, $payload['code']);
+        self::assertSame('aliyun', $payload['error']['driver']);
+        self::assertSame('yzh52521/flysystem-oss', $payload['error']['package']);
+    }
 }

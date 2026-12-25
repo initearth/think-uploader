@@ -36,6 +36,13 @@ class UploadException extends RuntimeException implements ResponsiveException
         return new self($message, 400, $message, ['disk' => $message]);
     }
 
+    public static function missingDriverPackage(string $driver, string $package): self
+    {
+        $message = sprintf('磁盘驱动 [%s] 需要安装依赖包：composer require %s', $driver, $package);
+
+        return new self($message, 500, '存储驱动未安装', ['driver' => $driver, 'package' => $package]);
+    }
+
     #[\Override]
     public function responseCode(): int
     {

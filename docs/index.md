@@ -15,11 +15,11 @@ hero:
 
 features:
   - title: 遵循官方规范
-    details: 存储层直接复用 topthink/think-filesystem，校验层直接用 ThinkPHP 原生文件验证规则，不重复造轮子。
+    details: 基于 topthink/think-filesystem 扩展远程存储驱动，校验层直接用 ThinkPHP 原生文件验证规则。
   - title: 统一响应输出
     details: 成功、校验失败、存储失败均由 initearth/think-response 返回 JsonResponse，格式与宿主 API 一致。
   - title: 单文件与多文件
     details: upload() 自动识别单/多文件，uploadMany() 显式返回 files 列表，原生支持 fileSize、fileExt、fileMime、image。
-  - title: 轻量无历史负担
-    details: 不含自研驱动层与旧版本兼容代码，仅依赖 ThinkPHP 8 与官方文件系统扩展。
+  - title: 远程存储按需安装
+    details: 内置 OSS、七牛、COS、OBS、S3、GCS、FTP、SFTP、Web 驱动，SDK 按需安装，未安装时给出明确提示。
 ---

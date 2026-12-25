@@ -46,7 +46,7 @@ Uploader::upload(
 | `responseMessage(): ?string` | 对外展示的消息 |
 | `errors(): mixed` | 错误明细 |
 
-静态构造器：`writeFailed(?Throwable $previous = null)`、`diskNotFound(string $disk)`。
+静态构造器：`writeFailed(?Throwable $previous = null)`、`diskNotFound(string $disk)`、`missingDriverPackage(string $driver, string $package)`。
 
 ## 底层服务类 `Initearth\ThinkUploader\Uploader`
 
